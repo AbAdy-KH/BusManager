@@ -3,6 +3,7 @@ import { useLanguage } from '../../context/useLanguage';
 import { createTrip, updateTrip, fetchTripById } from '../../services/tripService';
 import { fetchBusDriverAssignments } from '../../services/attendanceService';
 import { fetchRoutes } from '../../services/routeService';
+import { fetchCalendars } from '../../services/calendarService';
 import { getTodayDateString } from '../../utils/dateUtils';
 
 function toDateTimeLocal(isoString, fallbackDate = '', fallbackTime = '08:00') {
@@ -36,6 +37,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
   const [busDriverId, setBusDriverId] = useState('');
   const [direction, setDirection] = useState(0);
   const [routeId, setRouteId] = useState('');
+  const [serviceCalendarId, setServiceCalendarId] = useState('');
   const [startTime, setStartTime] = useState('');
   const [arrivalTime, setArrivalTime] = useState('');
   const [notes, setNotes] = useState('');
@@ -44,6 +46,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
   const [loadingAssignments, setLoadingAssignments] = useState(false);
   const [routes, setRoutes] = useState([]);
   const [loadingRoutes, setLoadingRoutes] = useState(false);
+  const [calendars, setCalendars] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -68,6 +71,10 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
       .catch(() => {})
       .finally(() => setLoadingRoutes(false));
 
+    fetchCalendars()
+      .then((data) => setCalendars(data || []))
+      .catch(() => {});
+
     if (trip) {
       const dirVal =
         typeof trip.direction === 'number'
@@ -78,6 +85,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
 
       setDirection(dirVal);
       setRouteId(trip.routeId || '');
+      setServiceCalendarId(trip.serviceCalendarId || '');
       setStartTime(toDateTimeLocal(trip.scheduledStartTime, defaultDate, '08:00'));
       setArrivalTime(toDateTimeLocal(trip.scheduledArrivalTime, defaultDate, '09:00'));
       setNotes(trip.notes || '');
@@ -92,6 +100,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
               if (fullTrip) {
                 if (fullTrip.busDriverId) setBusDriverId(fullTrip.busDriverId);
                 if (fullTrip.routeId) setRouteId(fullTrip.routeId);
+                if (fullTrip.serviceCalendarId) setServiceCalendarId(fullTrip.serviceCalendarId);
                 if (fullTrip.notes) setNotes(fullTrip.notes);
               }
             })
@@ -102,6 +111,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
       setBusDriverId('');
       setDirection(0);
       setRouteId('');
+      setServiceCalendarId('');
       setStartTime(`${targetDate}T08:00`);
       setArrivalTime(`${targetDate}T09:00`);
       setNotes('');
@@ -135,6 +145,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
     const payload = {
       busDriverId,
       routeId: routeId.trim() || null,
+      serviceCalendarId: serviceCalendarId.trim() || null,
       scheduledStartTime: startObj,
       scheduledArrivalTime: arrivalObj,
       direction: Number(direction),
@@ -166,6 +177,8 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
     setDirection,
     routeId,
     setRouteId,
+    serviceCalendarId,
+    setServiceCalendarId,
     startTime,
     setStartTime,
     arrivalTime,
@@ -176,6 +189,7 @@ export function useTripForm({ isOpen, trip, defaultDate = '', onSuccess, onClose
     loadingAssignments,
     routes,
     loadingRoutes,
+    calendars,
     submitting,
     error,
     handleSubmit,

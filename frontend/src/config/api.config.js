@@ -79,4 +79,20 @@ export const API_ROUTES = {
     UPDATE: (routeId, stopPointId) => `/api/RouteStop/${routeId}/${stopPointId}`,
     DELETE: (routeId, stopPointId) => `/api/RouteStop/${routeId}/${stopPointId}`,
   },
+  CALENDARS: {
+    ALL: '/api/ServiceCalendar',
+    BY_ID: (id) => `/api/ServiceCalendar/${id}`,
+    CREATE: '/api/ServiceCalendar',
+    UPDATE: (id) => `/api/ServiceCalendar/${id}`,
+    DELETE: (id) => `/api/ServiceCalendar/${id}`,
+    GENERATE: (id) => `/api/ServiceCalendar/${id}/generate`,
+  },
+  CALENDAR_TEMPLATES: {
+    ALL: '/api/CalendarTripTemplate',
+    BY_CALENDAR: (calendarId) => `/api/CalendarTripTemplate/calendar/${calendarId}`,
+    BY_ID: (id) => `/api/CalendarTripTemplate/${id}`,
+    CREATE: '/api/CalendarTripTemplate',
+    UPDATE: (id) => `/api/CalendarTripTemplate/${id}`,
+    DELETE: (id) => `/api/CalendarTripTemplate/${id}`,
+  },
 };

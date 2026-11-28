@@ -8,10 +8,20 @@ import {
   fetchStops,
   fetchRoutes,
   fetchRouteStops,
+  fetchCalendars,
+  fetchCalendarTemplates,
   getTodayDateString,
 } from '../services/adminService';
 import { startAdminTracking } from '../services/trackingHubService';
-import { Map, Bus, Users, Route as RouteIcon, MapPin, GitMerge } from 'lucide-react';
+import {
+  Map,
+  Bus,
+  Users,
+  Route as RouteIcon,
+  MapPin,
+  GitMerge,
+  CalendarDays,
+} from 'lucide-react';
 
 export function useAdminPage() {
   const { user } = useAuth();
@@ -28,6 +38,8 @@ export function useAdminPage() {
   const [stops, setStops] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [routeStops, setRouteStops] = useState([]);
+  const [calendars, setCalendars] = useState([]);
+  const [calendarTemplates, setCalendarTemplates] = useState([]);
 
   const [liveBuses, setLiveBuses] = useState({});
   const [hubStatus, setHubStatus] = useState('disconnected');
@@ -39,14 +51,27 @@ export function useAdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const [busesData, driversData, tripsData, stopsData, routesData, routeStopsData] = await Promise.allSettled([
+      const results = await Promise.allSettled([
         fetchBuses(),
         fetchDrivers(),
         fetchTrips(selectedTripDate),
         fetchStops(),
         fetchRoutes(),
         fetchRouteStops(),
+        fetchCalendars(),
+        fetchCalendarTemplates(),
       ]);
+
+      const [
+        busesData,
+        driversData,
+        tripsData,
+        stopsData,
+        routesData,
+        routeStopsData,
+        calendarsData,
+        templatesData,
+      ] = results;
 
       if (busesData.status === 'fulfilled') setBuses(busesData.value || []);
       if (driversData.status === 'fulfilled') setDrivers(driversData.value || []);
@@ -54,12 +79,11 @@ export function useAdminPage() {
       if (stopsData.status === 'fulfilled') setStops(stopsData.value || []);
       if (routesData.status === 'fulfilled') setRoutes(routesData.value || []);
       if (routeStopsData.status === 'fulfilled') setRouteStops(routeStopsData.value || []);
+      if (calendarsData.status === 'fulfilled') setCalendars(calendarsData.value || []);
+      if (templatesData.status === 'fulfilled') setCalendarTemplates(templatesData.value || []);
 
-      const failed = [busesData, driversData, tripsData, stopsData, routesData, routeStopsData].filter(
-        (r) => r.status === 'rejected'
-      );
-
-      if (failed.length === 6) {
+      const failed = results.filter((r) => r.status === 'rejected');
+      if (failed.length === results.length) {
         throw new Error(failed[0].reason?.message || 'Could not connect to backend services.');
       }
     } catch (err) {
@@ -69,16 +93,10 @@ export function useAdminPage() {
     }
   }, [tripDate]);
 
-  // Initial load
   useEffect(() => {
-    let ignore = false;
     loadAllData(getTodayDateString());
-    return () => {
-      ignore = true;
-    };
   }, []);
 
-  // Admin live tracking SignalR connection
   useEffect(() => {
     if (!isAdmin) return;
 
@@ -111,13 +129,25 @@ export function useAdminPage() {
     () => [
       { id: 'map', label: t.fleetMap, icon: Map, count: stops.length, badge: isAdmin ? `${liveBusesList.length} ${t.active}` : null },
       { id: 'trips', label: t.trips, icon: RouteIcon, count: trips.length },
+      { id: 'calendars', label: t.calendars, icon: CalendarDays, count: calendars.length },
       { id: 'routes', label: t.routes, icon: RouteIcon, count: routes.length },
       { id: 'routeStops', label: t.routeStops, icon: GitMerge, count: routeStops.length },
       { id: 'buses', label: t.buses, icon: Bus, count: buses.length },
       { id: 'drivers', label: t.drivers, icon: Users, count: drivers.length },
       { id: 'stops', label: t.stops, icon: MapPin, count: stops.length },
     ],
-    [t, stops.length, isAdmin, liveBusesList.length, trips.length, routes.length, routeStops.length, buses.length, drivers.length]
+    [
+      t,
+      stops.length,
+      isAdmin,
+      liveBusesList.length,
+      trips.length,
+      calendars.length,
+      routes.length,
+      routeStops.length,
+      buses.length,
+      drivers.length,
+    ]
   );
 
   const handleTabChange = useCallback((tabId) => {
@@ -147,6 +177,10 @@ export function useAdminPage() {
     setRoutes,
     routeStops,
     setRouteStops,
+    calendars,
+    setCalendars,
+    calendarTemplates,
+    setCalendarTemplates,
     liveBusesList,
     hubStatus,
     loading,

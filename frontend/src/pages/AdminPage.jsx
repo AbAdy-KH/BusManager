@@ -3,6 +3,7 @@ import FleetMap from '../components/myMap/FleetMap';
 import BusesTab from '../components/admin/buses/BusesTab';
 import DriversTab from '../components/admin/drivers/DriversTab';
 import TripsTab from '../components/admin/trips/TripsTab';
+import CalendarsTab from '../components/admin/calendars/CalendarsTab';
 import StopsTab from '../components/admin/stops/StopsTab';
 import RoutesTab from '../components/admin/routes/RoutesTab';
 import RouteStopsTab from '../components/admin/routeStops/RouteStopsTab';
@@ -32,6 +33,10 @@ export default function AdminPage() {
     setRoutes,
     routeStops,
     setRouteStops,
+    calendars,
+    setCalendars,
+    calendarTemplates,
+    setCalendarTemplates,
     liveBusesList,
     hubStatus,
     loading,
@@ -43,7 +48,6 @@ export default function AdminPage() {
 
   return (
     <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-      {/* Top Header */}
       <AdminHeader
         isAdmin={isAdmin}
         hubStatus={hubStatus}
@@ -51,9 +55,7 @@ export default function AdminPage() {
         onRefresh={() => loadAllData(tripDate)}
       />
 
-      {/* Main Content Card with Navigation Tabs */}
       <div className="bg-white border border-stone-200/90 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-        {/* Navigation Tabs Bar */}
         <AdminTabs
           tabs={tabs}
           activeTab={activeTab}
@@ -62,7 +64,6 @@ export default function AdminPage() {
           onSearchChange={setSearchTerm}
         />
 
-        {/* Error Alert */}
         {error && (
           <div className="m-4 p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-2">
@@ -78,7 +79,6 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* Loading / Content View */}
         {!loading && (
           <div>
             {activeTab === 'map' && (
@@ -90,8 +90,26 @@ export default function AdminPage() {
               <TripsTab
                 trips={trips}
                 setTrips={setTrips}
+                calendars={calendars}
                 tripDate={tripDate}
                 setTripDate={setTripDate}
+                searchTerm={searchTerm}
+                isAdmin={isAdmin}
+                onError={setError}
+              />
+            )}
+            {activeTab === 'calendars' && (
+              <CalendarsTab
+                calendars={calendars}
+                setCalendars={setCalendars}
+                calendarTemplates={calendarTemplates}
+                setCalendarTemplates={setCalendarTemplates}
+                routes={routes}
+                buses={buses}
+                drivers={drivers}
+                tripDate={tripDate}
+                setTripDate={setTripDate}
+                setTrips={setTrips}
                 searchTerm={searchTerm}
                 isAdmin={isAdmin}
                 onError={setError}

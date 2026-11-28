@@ -48,7 +48,7 @@ namespace BusManager.Api.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<CalendarTripTemplate>> Create(
+        public async Task<ActionResult> Create(
             [FromBody] CalendarTripTemplateDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -58,12 +58,12 @@ namespace BusManager.Api.Controllers
             {
                 return BadRequest("Could not create trip template. Verify Calendar, Bus, and Driver IDs.");
             }
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            return Ok(new { id = created.Id });
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<CalendarTripTemplate>> Update(
+        public async Task<ActionResult> Update(
             string id,
             [FromBody] CalendarTripTemplateDto dto)
         {
@@ -71,7 +71,7 @@ namespace BusManager.Api.Controllers
 
             var updated = await _templateService.UpdateTemplate(id, dto);
             if (updated == null) return NotFound();
-            return Ok(updated);
+            return Ok(new { id = updated.Id });
         }
 
         [HttpDelete("{id}")]

@@ -6,7 +6,9 @@ import {
   Bus,
   User,
   Calendar,
+  CalendarDays,
   Plus,
+  Sparkles,
 } from 'lucide-react';
 import { getTodayDateString, formatTime } from '../../../utils/dateUtils';
 import { useLanguage } from '../../../context/useLanguage';
@@ -18,6 +20,7 @@ const TRIP_SEARCH_FIELDS = [
   (trip) => trip.driverName,
   (trip) => trip.busNumber,
   (trip) => trip.status,
+  (trip) => trip.serviceCalendarName,
   (trip) => (trip.direction === 'Outbound' || trip.direction === 'ذهاب' ? 'ذهاب outbound' : 'اياب inbound'),
 ];
 
@@ -26,6 +29,7 @@ export default function TripsTable({
   searchTerm = '',
   selectedDate = getTodayDateString(),
   onDateChange,
+  onOpenGenerate,
   onAddTrip,
   onEditTrip,
   onDeleteTrip,
@@ -55,7 +59,7 @@ export default function TripsTable({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="text-slate-600 flex items-center gap-2 font-medium">
             {t.filterDate}
             <input
@@ -86,11 +90,22 @@ export default function TripsTable({
             </button>
           )}
 
+          {onOpenGenerate && (
+            <button
+              type="button"
+              onClick={onOpenGenerate}
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{t.generateFromCalendar}</span>
+            </button>
+          )}
+
           {onAddTrip && (
             <button
               type="button"
               onClick={onAddTrip}
-              className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs ml-2 rtl:mr-2 rtl:ml-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer shadow-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{t.addTrip}</span>
@@ -133,11 +148,21 @@ export default function TripsTable({
                     : t.statusScheduled || trip.status;
                 return (
                   <tr key={id || trip.routeName} className="hover:bg-amber-50/30 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-slate-800 flex items-center gap-2.5">
-                      <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
-                        <RouteIcon className="w-4 h-4" />
+                    <td className="py-3.5 px-4 font-semibold text-slate-800">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100 shrink-0">
+                          <RouteIcon className="w-4 h-4" />
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span>{trip.routeName || '-'}</span>
+                          {trip.serviceCalendarName && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-violet-700">
+                              <CalendarDays className="w-2.5 h-2.5" />
+                              <span>{trip.serviceCalendarName}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <span>{trip.routeName || '-'}</span>
                     </td>
                     <td className="py-3.5 px-4 text-slate-700">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-stone-100 text-slate-700 text-[11px] font-mono border border-stone-200 font-medium">

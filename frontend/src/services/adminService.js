@@ -5,3 +5,4 @@ export * from './stopService';
 export * from './routeService';
 export * from './tripService';
 export * from './attendanceService';
+export * from './calendarService';

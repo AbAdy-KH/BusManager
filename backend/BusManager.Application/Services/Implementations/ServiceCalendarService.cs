@@ -112,13 +112,7 @@ namespace BusManager.Application.Services.Implementations
 
             if (!calendar.RunsOnDate(targetDay))
             {
-                return new GenerateCalendarTripsResultDto(
-                    false,
-                    $"Calendar '{calendar.Name}' does not operate on {targetDay:yyyy-MM-dd} ({targetDay.DayOfWeek}).",
-                    0,
-                    0,
-                    0
-                );
+                return new GenerateCalendarTripsResultDto(false, $"Calendar '{calendar.Name}' does not operate on {targetDay:yyyy-MM-dd} ({targetDay.DayOfWeek}).", 0, 0, 0);
             }
 
             var templates = (await _unitOfWork.CalendarTripTemplate.GetAll(
@@ -127,13 +121,7 @@ namespace BusManager.Application.Services.Implementations
 
             if (templates.Count == 0)
             {
-                return new GenerateCalendarTripsResultDto(
-                    false,
-                    $"No active trip templates are configured in calendar '{calendar.Name}'.",
-                    0,
-                    0,
-                    0
-                );
+                return new GenerateCalendarTripsResultDto(false, $"No active trip templates are configured in calendar '{calendar.Name}'.",0,0,0);
             }
 
             var nextDay = targetDay.AddDays(1);
