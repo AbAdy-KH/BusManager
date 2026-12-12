@@ -67,16 +67,6 @@ export function useDriverRouteMap({
   const fitMapToStops = useCallback(() => {
     if (!mapRef.current || orderedStops.length === 0) return;
 
-    if (orderedStops.length === 1) {
-      const only = orderedStops[0];
-      mapRef.current.flyTo({
-        center: [parseFloat(only.stopPointLongitude), parseFloat(only.stopPointLatitude)],
-        zoom: 14,
-        duration: 700,
-      });
-      return;
-    }
-
     let minLng = Infinity;
     let maxLng = -Infinity;
     let minLat = Infinity;
@@ -156,12 +146,7 @@ export function useDriverRouteMap({
   }, [driverCoordinates, orderedStops]);
 
   const initialCenter = useMemo(() => {
-    if (orderedStops.length > 0) {
-      return {
-        latitude: parseFloat(orderedStops[0].stopPointLatitude),
-        longitude: parseFloat(orderedStops[0].stopPointLongitude),
-      };
-    }
+
     if (driverCoordinates?.lat && driverCoordinates?.lng) {
       return {
         latitude: Number(driverCoordinates.lat),

@@ -121,6 +121,19 @@ namespace BusManager.Application.Services.Implementations
             return trip;
         }
 
+        public async Task<Trip?> CancelStartTripAsync(string id)
+        {
+            var trip = await _unitOfWork.Trip.Get(t => t.Id == id);
+            if (trip == null || trip.Status != TripStatus.InProgress) return null;
+
+            trip.Status = TripStatus.Scheduled;
+            trip.ActualStartTime = null;
+
+            _unitOfWork.Trip.Update(trip);
+            _unitOfWork.Save();
+            return trip;
+        }
+
         public async Task<Trip?> EndTripAsync(string id)
         {
             var trip = await _unitOfWork.Trip.Get(t => t.Id == id);

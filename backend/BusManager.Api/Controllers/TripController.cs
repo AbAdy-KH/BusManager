@@ -66,6 +66,14 @@ namespace BusManager.Api.Controllers
             return Ok(trip);
         }
 
+        [HttpPost("{id}/cancel-start")]
+        public async Task<ActionResult> CancelStartTrip(string id)
+        {
+            var trip = await _tripService.CancelStartTripAsync(id);
+            if (trip == null) return BadRequest(new { message = "Trip not found or is not currently in progress." });
+            return Ok(new { id = trip.Id, status = trip.Status.ToString() });
+        }
+
         [HttpPost("{id}/end")]
         public async Task<ActionResult<Trip>> EndTrip(string id)
         {

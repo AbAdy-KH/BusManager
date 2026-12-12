@@ -16,6 +16,7 @@ export default function DriverPage() {
     activeRouteStops,
     loadingRouteStops,
     handleStartTrip,
+    handleCancelStartTrip,
     handleEndTrip,
     todayDateStr,
   } = useDriverPage();
@@ -43,6 +44,7 @@ export default function DriverPage() {
         selectedTripId={selectedTripId}
         onSelectTrip={setSelectedTripId}
         onStartTrip={handleStartTrip}
+        onCancelStartTrip={handleCancelStartTrip}
         onEndTrip={handleEndTrip}
         actionLoadingId={actionLoadingId}
       />

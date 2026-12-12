@@ -11,6 +11,7 @@ namespace BusManager.Application.Services.Interfaces
         Task<Trip?> UpdateAsync(string id, TripDto dto);
         Task DeleteAsync(string id);
         Task<Trip?> StartTripAsync(string id);
+        Task<Trip?> CancelStartTripAsync(string id);
         Task<Trip?> EndTripAsync(string id);
     }
 }

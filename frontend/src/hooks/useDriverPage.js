@@ -1,12 +1,20 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
+import { useLanguage } from '../context/useLanguage';
 import { useDriverLocationSender } from './useDriverLocationSender';
-import { fetchTrips, startTrip, endTrip, fetchTripById } from '../services/tripService';
+import {
+  fetchTrips,
+  startTrip,
+  cancelStartTrip,
+  endTrip,
+  fetchTripById,
+} from '../services/tripService';
 import { fetchStopsByRouteId } from '../services/routeService';
 import { getTodayDateString } from '../utils/dateUtils';
 
 export function useDriverPage() {
   const { user } = useAuth();
+  const { t } = useLanguage();
   const locationSender = useDriverLocationSender();
 
   const [trips, setTrips] = useState([]);
@@ -38,21 +46,19 @@ export function useDriverPage() {
     loadDriverTrips();
   }, [loadDriverTrips]);
 
-  // Determine the currently active trip (InProgress) or fallback to the user-selected preview trip
   const activeInProgressTrip = useMemo(
-    () => trips.find((t) => (t.status || '').toLowerCase() === 'inprogress') || null,
+    () => trips.find((tr) => (tr.status || '').toLowerCase() === 'inprogress') || null,
     [trips]
   );
 
   const displayedTrip = useMemo(() => {
     if (selectedTripId) {
-      const found = trips.find((t) => (t.tripId || t.id) === selectedTripId);
+      const found = trips.find((tr) => (tr.tripId || tr.id) === selectedTripId);
       if (found) return found;
     }
     return activeInProgressTrip || trips[0] || null;
   }, [trips, selectedTripId, activeInProgressTrip]);
 
-  // Load ordered route stops whenever displayedTrip changes
   useEffect(() => {
     if (!displayedTrip) {
       setActiveRouteStops([]);
@@ -111,6 +117,21 @@ export function useDriverPage() {
     }
   };
 
+  const handleCancelStartTrip = async (tripId) => {
+    if (!tripId) return;
+    if (!window.confirm(t.confirmCancelStartTrip)) return;
+
+    setActionLoadingId(tripId);
+    try {
+      await cancelStartTrip(tripId);
+      await loadDriverTrips();
+    } catch {
+      // ignore
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   const handleEndTrip = async (tripId) => {
     if (!tripId) return;
     setActionLoadingId(tripId);
@@ -136,6 +157,7 @@ export function useDriverPage() {
     loadingRouteStops,
     loadDriverTrips,
     handleStartTrip,
+    handleCancelStartTrip,
     handleEndTrip,
     todayDateStr: getTodayDateString(),
   };

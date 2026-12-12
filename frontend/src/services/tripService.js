@@ -37,6 +37,12 @@ export function startTrip(id) {
   });
 }
 
+export function cancelStartTrip(id) {
+  return fetchWithAuth(API_ROUTES.TRIPS.CANCEL_START(id), {
+    method: 'POST',
+  });
+}
+
 export function endTrip(id) {
   return fetchWithAuth(API_ROUTES.TRIPS.END(id), {
     method: 'POST',

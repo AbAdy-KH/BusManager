@@ -60,32 +60,11 @@ export default function DriverRouteMap({
       {/* Top Status & Controls Header */}
       <div className="px-4 py-3 border-b border-stone-200/80 bg-stone-50/70 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            className={`p-2 rounded-xl border ${
-              isInProgress
-                ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                : 'bg-indigo-50 text-indigo-600 border-indigo-200'
-            }`}
-          >
-            <RouteIcon className="w-4 h-4" />
-          </div>
-
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                 {trip.routeName || t.route}
               </h2>
-
-              {isInProgress ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                  {t.statusInProgress}
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                  {t.previewTripMapTitle}
-                </span>
-              )}
             </div>
 
             <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
@@ -235,7 +214,7 @@ export default function DriverRouteMap({
                     <span className="absolute w-10 h-10 rounded-full bg-sky-500/30 animate-ping" />
                     <div
                       className="relative z-10 w-8 h-8 rounded-full bg-sky-600 border-2 border-white shadow-lg flex items-center justify-center text-base"
-                      title={`${t.busNumber} #${busId || ''}`}
+                      title={`${t.busNumber}`}
                     >
                       🚌
                     </div>
@@ -249,7 +228,6 @@ export default function DriverRouteMap({
           <div className="border-t md:border-t-0 md:border-l rtl:md:border-l-0 rtl:md:border-r border-stone-200 bg-stone-50/40 flex flex-col max-h-64 md:max-h-[400px]">
             <div className="px-4 py-2.5 border-b border-stone-200/80 bg-white flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <Navigation className="w-3.5 h-3.5 text-indigo-600" />
                 <span>{t.stopPoints}</span>
               </span>
               <span className="text-[11px] font-mono text-slate-500">

@@ -49,6 +49,7 @@ export const API_ROUTES = {
     UPDATE: (id) => `/api/trip/${id}`,
     DELETE: (id) => `/api/trip/${id}`,
     START: (id) => `/api/trip/${id}/start`,
+    CANCEL_START: (id) => `/api/trip/${id}/cancel-start`,
     END: (id) => `/api/trip/${id}/end`,
   },
   STOPS: {
