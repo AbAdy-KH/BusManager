@@ -1,9 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useAuth } from '../context/useAuth';
 import { useLanguage } from '../context/useLanguage';
 import { useDriverLocationSender } from './useDriverLocationSender';
 import {
-  fetchTrips,
+  fetchMyTrips,
   startTrip,
   cancelStartTrip,
   endTrip,
@@ -13,34 +12,31 @@ import { fetchStopsByRouteId } from '../services/routeService';
 import { getTodayDateString } from '../utils/dateUtils';
 
 export function useDriverPage() {
-  const { user } = useAuth();
   const { t } = useLanguage();
   const locationSender = useDriverLocationSender();
 
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [actionError, setActionError] = useState(null);
 
   const [selectedTripId, setSelectedTripId] = useState(null);
   const [activeRouteStops, setActiveRouteStops] = useState([]);
   const [loadingRouteStops, setLoadingRouteStops] = useState(false);
 
+  const clearActionError = useCallback(() => setActionError(null), []);
+
   const loadDriverTrips = useCallback(async () => {
     try {
-      const allTrips = await fetchTrips(getTodayDateString());
-      const driverTrips = (allTrips || []).filter(
-        (trip) =>
-          trip.driverName &&
-          (trip.driverName.toLowerCase() === user?.name?.toLowerCase() ||
-            trip.driverName.toLowerCase() === user?.email?.toLowerCase())
-      );
-      setTrips(driverTrips);
+      const myTrips = await fetchMyTrips(getTodayDateString());
+      setTrips(myTrips || []);
     } catch (err) {
       console.error('Failed to load driver trips:', err);
+      setActionError(err.message || 'Failed to load trips.');
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
     loadDriverTrips();
@@ -103,53 +99,38 @@ export function useDriverPage() {
     };
   }, [displayedTrip]);
 
-  const handleStartTrip = async (tripId) => {
+  const runTripAction = async (tripId, actionFn, onSuccess) => {
     if (!tripId) return;
     setActionLoadingId(tripId);
+    setActionError(null);
     try {
-      await startTrip(tripId);
-      setSelectedTripId(tripId);
+      await actionFn(tripId);
+      onSuccess?.(tripId);
       await loadDriverTrips();
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err.message || 'Trip action failed.');
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleCancelStartTrip = async (tripId) => {
-    if (!tripId) return;
-    if (!window.confirm(t.confirmCancelStartTrip)) return;
+  const handleStartTrip = (tripId) =>
+    runTripAction(tripId, startTrip, (id) => setSelectedTripId(id));
 
-    setActionLoadingId(tripId);
-    try {
-      await cancelStartTrip(tripId);
-      await loadDriverTrips();
-    } catch {
-      // ignore
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleCancelStartTrip = (tripId) => {
+    if (!tripId || !window.confirm(t.confirmCancelStartTrip)) return;
+    return runTripAction(tripId, cancelStartTrip);
   };
 
-  const handleEndTrip = async (tripId) => {
-    if (!tripId) return;
-    setActionLoadingId(tripId);
-    try {
-      await endTrip(tripId);
-      await loadDriverTrips();
-    } catch {
-      // ignore
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
+  const handleEndTrip = (tripId) => runTripAction(tripId, endTrip);
 
   return {
     ...locationSender,
     trips,
     loading,
     actionLoadingId,
+    actionError,
+    clearActionError,
     displayedTrip,
     selectedTripId: displayedTrip?.tripId || displayedTrip?.id || null,
     setSelectedTripId,

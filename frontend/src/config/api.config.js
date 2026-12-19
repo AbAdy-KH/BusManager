@@ -44,6 +44,7 @@ export const API_ROUTES = {
   },
   TRIPS: {
     LIST: '/api/trip',
+    MY: '/api/trip/my',
     BY_ID: (id) => `/api/trip/${id}`,
     CREATE: '/api/trip',
     UPDATE: (id) => `/api/trip/${id}`,

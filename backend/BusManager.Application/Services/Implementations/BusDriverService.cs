@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.Interfaces;
+using BusManager.Application.Common.Time;
 using BusManager.Application.Services.Interfaces;
 using BusManager.Domain.Entities;
 
@@ -23,9 +24,8 @@ namespace BusManager.Application.Services
             Expression<Func<BusDriver, bool>>? filter = null;
             if (date != null)
             {
-                var startDate = date.Value.Date;
-                var endDate = startDate.AddDays(1);
-                filter = b => b.CreatedAt >= startDate && b.CreatedAt < endDate;
+                var (startUtc, endUtc) = AppTime.GetUtcRangeForLocalDate(date.Value);
+                filter = b => b.CreatedAt >= startUtc && b.CreatedAt < endUtc;
             }
 
             var assignments = await _unitOfWork.BusDriver.GetAll(filter, "Bus,Driver");
@@ -50,7 +50,7 @@ namespace BusManager.Application.Services
 
         public async Task<BusDriverListDto?> GetAssignmentById(string id)
         {
-            var a = await _unitOfWork.BusDriver.Get(u => u.Id == id, "Bus,Driver");
+            var a = await _unitOfWork.BusDriver.Get(u => u.Id == id, "Bus,Driver", tracked: false);
             if (a == null) return null;
 
             return new BusDriverListDto(
@@ -67,12 +67,12 @@ namespace BusManager.Application.Services
 
         public async Task<BusDriverListDto?> GetTodayAssignmentByDriverId(string driverId)
         {
-            var today = DateTime.UtcNow.Date;
-            var tomorrow = today.AddDays(1);
+            var (startUtc, endUtc) = AppTime.GetUtcRangeForLocalDate(AppTime.TodayLocalDate);
 
             var a = await _unitOfWork.BusDriver.Get(
-                u => u.DriverId == driverId && u.CreatedAt >= today && u.CreatedAt < tomorrow,
-                "Bus,Driver"
+                u => u.DriverId == driverId && u.CreatedAt >= startUtc && u.CreatedAt < endUtc,
+                "Bus,Driver",
+                tracked: false
             );
 
             if (a == null) return null;
@@ -91,16 +91,19 @@ namespace BusManager.Application.Services
 
         public async Task<bool> CreateBusDriver(BusDriverDto busDriverDto)
         {
-            var createdAt = busDriverDto.CreatedAt != default ? busDriverDto.CreatedAt : DateTime.UtcNow;
-            var targetDate = createdAt.Date;
-            var nextDate = targetDate.AddDays(1);
+            var createdAtUtc = busDriverDto.CreatedAt != default
+                ? AppTime.ToUtc(busDriverDto.CreatedAt)
+                : DateTime.UtcNow;
+            var localDate = AppTime.ToLocalDate(createdAtUtc);
+            var (startUtc, endUtc) = AppTime.GetUtcRangeForLocalDate(localDate);
 
-            // Prevent duplicate exact same driver+bus assignment on the same day
+            // Prevent duplicate exact same driver+bus assignment on the same operational day
             var existing = await _unitOfWork.BusDriver.Get(
                 b => b.DriverId == busDriverDto.DriverId &&
                      b.BusId == busDriverDto.BusId &&
-                     b.CreatedAt >= targetDate &&
-                     b.CreatedAt < nextDate
+                     b.CreatedAt >= startUtc &&
+                     b.CreatedAt < endUtc,
+                tracked: false
             );
             if (existing != null)
             {
@@ -111,7 +114,7 @@ namespace BusManager.Application.Services
             {
                 BusId = busDriverDto.BusId,
                 DriverId = busDriverDto.DriverId,
-                CreatedAt = createdAt
+                CreatedAt = createdAtUtc
             };
 
             _unitOfWork.BusDriver.Add(busDriver);
@@ -128,7 +131,7 @@ namespace BusManager.Application.Services
             busDriver.DriverId = busDriverDto.DriverId;
             if (busDriverDto.CreatedAt != default)
             {
-                busDriver.CreatedAt = busDriverDto.CreatedAt;
+                busDriver.CreatedAt = AppTime.ToUtc(busDriverDto.CreatedAt);
             }
 
             _unitOfWork.BusDriver.Update(busDriver);

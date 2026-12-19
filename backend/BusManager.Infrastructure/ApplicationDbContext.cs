@@ -1,7 +1,9 @@
+using BusManager.Application.Common.Time;
 using BusManager.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 public class ApplicationDbContext : IdentityDbContext<User>
 {
@@ -54,6 +56,33 @@ public class ApplicationDbContext : IdentityDbContext<User>
             .HasForeignKey(ct => ct.RouteId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        var utcConverter = new ValueConverter<DateTime, DateTime>(
+            v => AppTime.ToUtc(v),
+            v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+        var nullableUtcConverter = new ValueConverter<DateTime?, DateTime?>(
+            v => v.HasValue ? AppTime.ToUtc(v.Value) : null,
+            v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+
+        modelBuilder.Entity<Trip>(entity =>
+        {
+            entity.Property(t => t.ScheduledStartTime).HasConversion(utcConverter);
+            entity.Property(t => t.ScheduledArrivalTime).HasConversion(utcConverter);
+            entity.Property(t => t.ActualStartTime).HasConversion(nullableUtcConverter);
+            entity.Property(t => t.ActualArrivalTime).HasConversion(nullableUtcConverter);
+        });
+
+        modelBuilder.Entity<BusDriver>(entity =>
+        {
+            entity.Property(b => b.CreatedAt).HasConversion(utcConverter);
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.Property(u => u.RefreshTokenExpiresAt).HasConversion(nullableUtcConverter);
+            entity.Property(u => u.RefreshTokenRevokedAt).HasConversion(nullableUtcConverter);
+        });
+
         var stop1Id = "11111111-1111-1111-1111-111111111111";
         var stop2Id = "22222222-2222-2222-2222-222222222222";
         var stop3Id = "33333333-3333-3333-3333-333333333333";
@@ -64,30 +93,30 @@ public class ApplicationDbContext : IdentityDbContext<User>
             new StopPoint
             {
                 Id = stop1Id,
-                Name = "Central Station",
-                Address = "123 Main St",
-                Latitude = 40.712776m,
-                Longitude = -74.005974m,
+                Name = "Yarmouk University Gate",
+                Address = "Shafiq Irshidat St, Irbid",
+                Latitude = 32.537800m,
+                Longitude = 35.855100m,
                 IsDropPoint = true,
                 IsActive = true
             },
             new StopPoint
             {
                 Id = stop2Id,
-                Name = "City Market",
-                Address = "456 Market St",
-                Latitude = 40.713500m,
-                Longitude = -74.004200m,
+                Name = "Irbid City Center",
+                Address = "Al-Hashemi St, Irbid",
+                Latitude = 32.555600m,
+                Longitude = 35.850000m,
                 IsDropPoint = true,
                 IsActive = true
             },
             new StopPoint
             {
                 Id = stop3Id,
-                Name = "Tech Park",
-                Address = "789 Innovation Way",
-                Latitude = 40.718900m,
-                Longitude = -73.998000m,
+                Name = "Amman Bus Complex",
+                Address = "Irbid Bus Station, Irbid",
+                Latitude = 32.548500m,
+                Longitude = 35.864200m,
                 IsDropPoint = false,
                 IsActive = true
             }
@@ -97,7 +126,7 @@ public class ApplicationDbContext : IdentityDbContext<User>
             new Route
             {
                 Id = route1Id,
-                Name = "Downtown Express",
+                Name = "University - City Center",
                 Code = "EX-101"
             }
         );
@@ -123,35 +152,6 @@ public class ApplicationDbContext : IdentityDbContext<User>
                 StopPointId = stop3Id,
                 SequenceOrder = 3,
                 EstimatedMinutesFromStart = 25
-            }
-        );
-
-        var baseTime = new DateTime(2026, 8, 4, 7, 0, 0, DateTimeKind.Utc);
-
-        var busDriverId = "11111111-1111-1111-1111-111111111111";
-        modelBuilder.Entity<BusDriver>().HasData(
-            new BusDriver
-            {
-                Id = busDriverId,
-                BusId = "1",
-                DriverId = "680955bb-da4e-4f6c-ab8b-f9ce8193fc02",
-                CreatedAt = baseTime
-            }
-        );
-
-        modelBuilder.Entity<Trip>().HasData(
-            new Trip
-            {
-                Id = "11111111-1111-1111-1111-111111111111",
-                BusDriverId = busDriverId,
-                RouteId = route1Id,
-                Status = TripStatus.Scheduled,
-                ScheduledStartTime = baseTime.AddHours(5),
-                ActualStartTime = null,
-                ScheduledArrivalTime = baseTime.AddHours(6),
-                ActualArrivalTime = null,
-                Direction = TripDirection.Outbound,
-                Notes = "Afternoon return schedule."
             }
         );
     }

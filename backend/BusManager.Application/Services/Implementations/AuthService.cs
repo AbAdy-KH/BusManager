@@ -30,7 +30,7 @@ namespace BusManager.Application.Services.Implementations
 
         public async Task<IdentityResult> Register(RegisterUserDto dto)
         {
-            User user = dto.Role switch
+            User? user = dto.Role switch
             {
                 UserRole.Admin => new User
                 {
@@ -47,8 +47,17 @@ namespace BusManager.Application.Services.Implementations
                     PhoneNumber = dto.PhoneNumber,
                     LicenseNumber = dto.LicenseNumber ?? string.Empty
                 },
-                _ => throw new ArgumentException("Invalid user type")
+                _ => null
             };
+
+            if (user == null)
+            {
+                return IdentityResult.Failed(new IdentityError
+                {
+                    Code = "InvalidRole",
+                    Description = "Invalid user role. Only Admin and Driver accounts can be registered."
+                });
+            }
 
             var result = await _userManager.CreateAsync(user, dto.Password);
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.Interfaces;
+using BusManager.Application.Common.Time;
 using BusManager.Application.Services.Interfaces;
 using BusManager.Domain.Entities;
 
@@ -124,14 +125,14 @@ namespace BusManager.Application.Services.Implementations
                 return new GenerateCalendarTripsResultDto(false, $"No active trip templates are configured in calendar '{calendar.Name}'.",0,0,0);
             }
 
-            var nextDay = targetDay.AddDays(1);
+            var (startUtc, endUtc) = AppTime.GetUtcRangeForLocalDate(targetDay);
 
             var targetAssignments = (await _unitOfWork.BusDriver.GetAll(
-                b => b.CreatedAt >= targetDay && b.CreatedAt < nextDay
+                b => b.CreatedAt >= startUtc && b.CreatedAt < endUtc
             )).ToList();
 
             var existingTargetTrips = (await _unitOfWork.Trip.GetAll(
-                t => t.ScheduledStartTime >= targetDay && t.ScheduledStartTime < nextDay,
+                t => t.ScheduledStartTime >= startUtc && t.ScheduledStartTime < endUtc,
                 "BusDriver"
             )).ToList();
 
@@ -141,10 +142,10 @@ namespace BusManager.Application.Services.Implementations
 
             foreach (var tpl in templates)
             {
-                var startTime = targetDay.Add(tpl.DepartureTime);
+                var startTime = AppTime.LocalDateAndTimeToUtc(targetDay, tpl.DepartureTime);
                 var arrivalTime = tpl.ArrivalTime >= tpl.DepartureTime
-                    ? targetDay.Add(tpl.ArrivalTime)
-                    : targetDay.AddDays(1).Add(tpl.ArrivalTime);
+                    ? AppTime.LocalDateAndTimeToUtc(targetDay, tpl.ArrivalTime)
+                    : AppTime.LocalDateAndTimeToUtc(targetDay.AddDays(1), tpl.ArrivalTime);
 
                 bool duplicateExists = existingTargetTrips.Any(t =>
                     t.RouteId == tpl.RouteId &&
@@ -171,7 +172,7 @@ namespace BusManager.Application.Services.Implementations
                     {
                         DriverId = tpl.DriverId,
                         BusId = tpl.BusId,
-                        CreatedAt = targetDay.AddHours(6)
+                        CreatedAt = AppTime.LocalDateAndTimeToUtc(targetDay, TimeSpan.FromHours(6))
                     };
                     _unitOfWork.BusDriver.Add(assignment);
                     targetAssignments.Add(assignment);

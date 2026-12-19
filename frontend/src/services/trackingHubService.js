@@ -34,16 +34,25 @@ export async function startAdminTracking({ onLocationReceived, onStatusChange })
   // Bind location handler
   if (onLocationReceived) {
     connection.on('ReceiveBusLocation', (loc) => {
-      const busId = Number(loc?.busId ?? loc?.BusId);
+      const busId = String(loc?.busId ?? loc?.BusId ?? '');
+      const busNumber = loc?.busNumber ?? loc?.BusNumber ?? null;
+      const plateNumber = loc?.plateNumber ?? loc?.PlateNumber ?? null;
+      const driverName = loc?.driverName ?? loc?.DriverName ?? null;
       const latitude = Number(loc?.latitude ?? loc?.Latitude);
       const longitude = Number(loc?.longitude ?? loc?.Longitude);
+      const timestampUtc = loc?.timestampUtc ?? loc?.TimestampUtc ?? null;
 
-      if (!isNaN(latitude) && !isNaN(longitude) && (latitude !== 0 || longitude !== 0)) {
+      if (busId && !isNaN(latitude) && !isNaN(longitude) && (latitude !== 0 || longitude !== 0)) {
         onLocationReceived({
           busId,
+          busNumber,
+          plateNumber,
+          driverName,
           latitude,
           longitude,
-          timestamp: new Date().toLocaleTimeString(),
+          timestamp: timestampUtc
+            ? new Date(timestampUtc).toLocaleTimeString()
+            : new Date().toLocaleTimeString(),
         });
       }
     });
@@ -94,7 +103,6 @@ async function getDriverConnection() {
 export async function sendDriverLocation(location) {
   const connection = await getDriverConnection();
   await connection.invoke('SendBusLocation', {
-    busId: Number(location.busId),
     latitude: Number(location.latitude),
     longitude: Number(location.longitude),
   });

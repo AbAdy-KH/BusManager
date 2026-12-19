@@ -51,7 +51,7 @@ export function useAssignBusForm({
       const now = new Date();
       const pad = (n) => String(n).padStart(2, '0');
       const localTime = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-      const createdAt = `${date}T${localTime}`;
+      const createdAt = new Date(`${date}T${localTime}`).toISOString();
 
       await assignBusToDriver({
         busId,

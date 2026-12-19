@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Services.Interfaces;
 using BusManager.Domain.Entities;
@@ -19,10 +20,25 @@ namespace BusManager.Api.Controllers
         }
 
         [HttpGet]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult<IEnumerable<TripListDto>>> GetAll([FromQuery] DateTime? date = null)
         {
             var tripsList = await _tripService.GetTripsList(date);
             return Ok(tripsList);
+        }
+
+        [HttpGet("my")]
+        [Authorize(Roles = "Driver")]
+        public async Task<ActionResult<IEnumerable<TripListDto>>> GetMyTrips([FromQuery] DateTime? date = null)
+        {
+            var driverId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(driverId))
+            {
+                return Unauthorized();
+            }
+
+            var trips = await _tripService.GetMyTripsAsync(driverId, date);
+            return Ok(trips);
         }
 
         [HttpGet("{id}")]
@@ -30,6 +46,13 @@ namespace BusManager.Api.Controllers
         {
             var trip = await _tripService.GetByIdAsync(id);
             if (trip == null) return NotFound();
+
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole("Admin") && trip.BusDriver?.DriverId != currentUserId)
+            {
+                return Forbid();
+            }
+
             return Ok(trip);
         }
 
@@ -59,27 +82,48 @@ namespace BusManager.Api.Controllers
         }
 
         [HttpPost("{id}/start")]
-        public async Task<ActionResult<Trip>> StartTrip(string id)
+        public async Task<ActionResult> StartTrip(string id)
         {
-            var trip = await _tripService.StartTripAsync(id);
-            if (trip == null) return NotFound(new { message = "Trip not found." });
-            return Ok(trip);
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
+
+            var result = await _tripService.StartTripAsync(id, currentUserId, User.IsInRole("Admin"));
+            return MapActionResult(result);
         }
 
         [HttpPost("{id}/cancel-start")]
         public async Task<ActionResult> CancelStartTrip(string id)
         {
-            var trip = await _tripService.CancelStartTripAsync(id);
-            if (trip == null) return BadRequest(new { message = "Trip not found or is not currently in progress." });
-            return Ok(new { id = trip.Id, status = trip.Status.ToString() });
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
+
+            var result = await _tripService.CancelStartTripAsync(id, currentUserId, User.IsInRole("Admin"));
+            return MapActionResult(result);
         }
 
         [HttpPost("{id}/end")]
-        public async Task<ActionResult<Trip>> EndTrip(string id)
+        public async Task<ActionResult> EndTrip(string id)
         {
-            var trip = await _tripService.EndTripAsync(id);
-            if (trip == null) return NotFound(new { message = "Trip not found." });
-            return Ok(trip);
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
+
+            var result = await _tripService.EndTripAsync(id, currentUserId, User.IsInRole("Admin"));
+            return MapActionResult(result);
         }
+
+        private ActionResult MapActionResult(TripActionResult result) => result.Status switch
+        {
+            TripActionStatus.NotFound => NotFound(new { message = result.Message ?? "Trip not found." }),
+            TripActionStatus.Forbidden => Forbid(),
+            TripActionStatus.InvalidState => BadRequest(new { message = result.Message ?? "Invalid trip state transition." }),
+            TripActionStatus.Success => Ok(new
+            {
+                id = result.Trip!.Id,
+                status = result.Trip.Status.ToString(),
+                actualStartTime = result.Trip.ActualStartTime,
+                actualArrivalTime = result.Trip.ActualArrivalTime
+            }),
+            _ => BadRequest(new { message = "Unexpected trip action result." })
+        };
     }
 }

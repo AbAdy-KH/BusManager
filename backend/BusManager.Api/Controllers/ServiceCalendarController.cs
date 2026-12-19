@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.Time;
 using BusManager.Application.Services.Interfaces;
 using BusManager.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -77,7 +78,7 @@ namespace BusManager.Api.Controllers
             string id,
             [FromQuery] DateTime? date = null)
         {
-            var targetDate = date ?? DateTime.Now.Date;
+            var targetDate = date ?? AppTime.TodayLocalDate;
             var result = await _calendarService.GenerateTripsForDateAsync(id, targetDate);
             if (!result.Success)
             {

@@ -7,6 +7,11 @@ export function fetchTrips(date = getTodayDateString()) {
   return fetchWithAuth(`${API_ROUTES.TRIPS.LIST}${query}`);
 }
 
+export function fetchMyTrips(date = getTodayDateString()) {
+  const query = date ? `?date=${encodeURIComponent(date)}` : '';
+  return fetchWithAuth(`${API_ROUTES.TRIPS.MY}${query}`);
+}
+
 export function fetchTripById(id) {
   return fetchWithAuth(API_ROUTES.TRIPS.BY_ID(id));
 }

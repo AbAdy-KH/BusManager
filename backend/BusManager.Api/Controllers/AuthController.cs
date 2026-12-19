@@ -2,6 +2,7 @@ using System.Security.Claims;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.DTOs.Auth;
 using BusManager.Application.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -19,6 +20,7 @@ namespace BusManager.Api.Controllers
         }
 
         [HttpPost("register")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult> Register(RegisterUserDto dto)
         {
             var result = await _authService.Register(dto);

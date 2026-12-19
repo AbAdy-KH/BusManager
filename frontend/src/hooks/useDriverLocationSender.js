@@ -48,7 +48,6 @@ export function useDriverLocationSender() {
 
       try {
         await sendDriverLocation({
-          busId: Number(busIdRef.current),
           latitude: Number(lat),
           longitude: Number(lng),
         });
@@ -74,6 +73,8 @@ export function useDriverLocationSender() {
       if (isMounted) {
         setCoordinates({ lat, lng, accuracy });
       }
+
+      if (!busIdRef.current) return;
 
       const now = Date.now();
       const last = lastTransmittedRef.current;

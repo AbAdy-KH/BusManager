@@ -3,4 +3,5 @@
   <Project Path="BusManager.Application/BusManager.Application.csproj" />
   <Project Path="BusManager.Domain/BusManager.Domain.csproj" />
   <Project Path="BusManager.Infrastructure/BusManager.Infrastructure.csproj" />
+  <Project Path="BusManager.Tests/BusManager.Tests.csproj" />
 </Solution>

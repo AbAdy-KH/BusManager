@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Services.Interfaces;
@@ -37,6 +38,13 @@ namespace BusManager.Api.Controllers
             {
                 return NotFound();
             }
+
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole("Admin") && assignment.DriverId != currentUserId)
+            {
+                return Forbid();
+            }
+
             return Ok(assignment);
         }
 
@@ -44,6 +52,12 @@ namespace BusManager.Api.Controllers
         [Authorize(Roles = "Admin,Driver")]
         public async Task<ActionResult<BusDriverListDto>> GetTodayDriverAssignment(string driverId)
         {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!User.IsInRole("Admin") && driverId != currentUserId)
+            {
+                return Forbid();
+            }
+
             var assignment = await _busDriverService.GetTodayAssignmentByDriverId(driverId);
             if (assignment == null)
             {

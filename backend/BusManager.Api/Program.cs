@@ -5,6 +5,7 @@ using BusManager.Api.Hubs;
 using BusManager.Application;
 using BusManager.Domain.Entities;
 using BusManager.Infrastructure;
+using BusManager.Infrastructure.Seed;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
@@ -116,6 +117,15 @@ if (app.Environment.IsDevelopment())
         options.SwaggerEndpoint("/openapi/v1.json", "My API v1");
         options.RoutePrefix = "swagger";
     });
+
+    try
+    {
+        await DatabaseSeeder.SeedAsync(app.Services);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Development database seeding skipped (ensure migrations have been applied).");
+    }
 }
 
 app.UseHttpsRedirection();

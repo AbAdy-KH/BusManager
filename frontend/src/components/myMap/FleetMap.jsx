@@ -59,7 +59,7 @@ export default function FleetMap({ stops = [], liveBuses = [] }) {
                 cursor: 'pointer',
                 filter: 'drop-shadow(0px 2px 4px rgba(0,0,0,0.4))',
               }}
-              title={`Bus #${bus.busId}`}
+              title={`Bus #${bus.busNumber ?? bus.busId}${bus.driverName ? ` — ${bus.driverName}` : ''}`}
             >
               🚌
             </div>
