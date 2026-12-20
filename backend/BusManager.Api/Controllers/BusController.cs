@@ -34,7 +34,7 @@ namespace BusManager.Api.Controllers
             var bus = await _busService.GetBusById(id);
             if (bus == null)
             {
-                return NotFound();
+                return NotFound(new { message = "Bus not found." });
             }
             return Ok(bus);
         }
@@ -42,39 +42,40 @@ namespace BusManager.Api.Controllers
         [HttpPost]
         [HttpPost("create")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<bool>> Create([FromBody] BusDto busDto)
+        public async Task<ActionResult> Create([FromBody] BusDto busDto)
         {
-            bool isCreated = await _busService.CreateBus(busDto);
-            if (!isCreated)
+            var result = await _busService.CreateBus(busDto);
+            if (!result.Succeeded)
             {
-                return BadRequest("Could not create bus.");
+                return BadRequest(new { message = result.Message });
             }
-            return Ok(new { Success = true, Message = "Bus created successfully." });
+            return Ok(new { success = true, message = result.Message });
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<Bus>> Update(string id, [FromBody] BusDto busDto)
         {
-            var updatedBus = await _busService.UpdateBus(id, busDto);
-            if (updatedBus == null)
+            var result = await _busService.UpdateBus(id, busDto);
+            return result.Status switch
             {
-                return NotFound();
-            }
-            return Ok(updatedBus);
+                ServiceResultStatus.NotFound => NotFound(new { message = result.Message }),
+                ServiceResultStatus.Conflict or ServiceResultStatus.ValidationError => BadRequest(new { message = result.Message }),
+                _ => Ok(result.Data)
+            };
         }
 
         [HttpDelete("{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> Delete(string id)
         {
-            var isDeleted = await _busService.DeleteBus(id);
-            if (!isDeleted)
+            var result = await _busService.DeleteBus(id);
+            return result.Status switch
             {
-                return NotFound();
-            }
-
-            return Ok(new { Success = true, Message = "Bus deleted successfully." });
+                ServiceResultStatus.NotFound => NotFound(new { message = result.Message }),
+                ServiceResultStatus.Conflict or ServiceResultStatus.ValidationError => BadRequest(new { message = result.Message }),
+                _ => Ok(new { success = true, message = result.Message })
+            };
         }
     }
 }

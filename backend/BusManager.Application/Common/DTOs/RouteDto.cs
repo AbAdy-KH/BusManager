@@ -12,3 +12,9 @@ public class RouteDto
     [MaxLength(50)]
     public string Code { get; set; } = string.Empty;
 }
+
+public record RouteResponseDto(
+    string Id,
+    string Name,
+    string Code
+);

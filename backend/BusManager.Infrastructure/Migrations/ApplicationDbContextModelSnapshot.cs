@@ -67,15 +67,6 @@ namespace BusManager.Infrastructure.Migrations
                     b.HasIndex("DriverId");
 
                     b.ToTable("BusesDrivers");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = "11111111-1111-1111-1111-111111111111",
-                            BusId = "1",
-                            CreatedAt = new DateTime(2026, 8, 4, 7, 0, 0, 0, DateTimeKind.Utc),
-                            DriverId = "680955bb-da4e-4f6c-ab8b-f9ce8193fc02"
-                        });
                 });
 
             modelBuilder.Entity("BusManager.Domain.Entities.CalendarTripTemplate", b =>
@@ -151,7 +142,7 @@ namespace BusManager.Infrastructure.Migrations
                         {
                             Id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                             Code = "EX-101",
-                            Name = "Downtown Express"
+                            Name = "University - City Center"
                         });
                 });
 
@@ -280,32 +271,32 @@ namespace BusManager.Infrastructure.Migrations
                         new
                         {
                             Id = "11111111-1111-1111-1111-111111111111",
-                            Address = "123 Main St",
+                            Address = "Shafiq Irshidat St, Irbid",
                             IsActive = true,
                             IsDropPoint = true,
-                            Latitude = 40.712776m,
-                            Longitude = -74.005974m,
-                            Name = "Central Station"
+                            Latitude = 32.537800m,
+                            Longitude = 35.855100m,
+                            Name = "Yarmouk University Gate"
                         },
                         new
                         {
                             Id = "22222222-2222-2222-2222-222222222222",
-                            Address = "456 Market St",
+                            Address = "Al-Hashemi St, Irbid",
                             IsActive = true,
                             IsDropPoint = true,
-                            Latitude = 40.713500m,
-                            Longitude = -74.004200m,
-                            Name = "City Market"
+                            Latitude = 32.555600m,
+                            Longitude = 35.850000m,
+                            Name = "Irbid City Center"
                         },
                         new
                         {
                             Id = "33333333-3333-3333-3333-333333333333",
-                            Address = "789 Innovation Way",
+                            Address = "Irbid Bus Station, Irbid",
                             IsActive = true,
                             IsDropPoint = false,
-                            Latitude = 40.718900m,
-                            Longitude = -73.998000m,
-                            Name = "Tech Park"
+                            Latitude = 32.548500m,
+                            Longitude = 35.864200m,
+                            Name = "Amman Bus Complex"
                         });
                 });
 
@@ -354,19 +345,6 @@ namespace BusManager.Infrastructure.Migrations
                     b.HasIndex("ServiceCalendarId");
 
                     b.ToTable("Trips");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = "11111111-1111-1111-1111-111111111111",
-                            BusDriverId = "11111111-1111-1111-1111-111111111111",
-                            Direction = 0,
-                            Notes = "Afternoon return schedule.",
-                            RouteId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-                            ScheduledArrivalTime = new DateTime(2026, 8, 4, 13, 0, 0, 0, DateTimeKind.Utc),
-                            ScheduledStartTime = new DateTime(2026, 8, 4, 12, 0, 0, 0, DateTimeKind.Utc),
-                            Status = 0
-                        });
                 });
 
             modelBuilder.Entity("BusManager.Domain.Entities.User", b =>

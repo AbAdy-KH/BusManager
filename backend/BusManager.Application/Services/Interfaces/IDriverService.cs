@@ -1,6 +1,6 @@
-
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
-using BusManager.Domain.Entities;
 
 namespace BusManager.Application.Services.Interfaces
 {
@@ -8,8 +8,8 @@ namespace BusManager.Application.Services.Interfaces
     {
         Task<IEnumerable<DriverListDto>> GetAllDrivers();
         Task<DriverDto?> GetDriverById(string id);
-        Task<bool> CreateDriver(DriverDto driverDto);
-        Task<bool> UpdateDriver(string id, DriverDto driverDto);
-        Task<bool> DeleteDriver(string id);
+        Task<ServiceResult> CreateDriver(DriverDto driverDto);
+        Task<ServiceResult> UpdateDriver(string id, DriverDto driverDto);
+        Task<ServiceResult> DeleteDriver(string id);
     }
 }

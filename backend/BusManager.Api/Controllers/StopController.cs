@@ -34,21 +34,21 @@ namespace BusManager.Api.Controllers
             var stopPoint = await _stopService.GetStopPointById(id);
             if (stopPoint == null)
             {
-                return NotFound();
+                return NotFound(new { message = "Stop point not found." });
             }
             return Ok(stopPoint);
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<bool>> Create([FromBody] StopPointDto stopPointDto)
+        public async Task<ActionResult> Create([FromBody] StopPointDto stopPointDto)
         {
             bool isCreated = await _stopService.CreateStopPoint(stopPointDto);
             if (!isCreated)
             {
-                return BadRequest("Could not create stop point.");
+                return BadRequest(new { message = "Could not create stop point." });
             }
-            return Ok(new { Success = true, Message = "Stop point created successfully." });
+            return Ok(new { success = true, message = "Stop point created successfully." });
         }
 
         [HttpPut("{id}")]
@@ -58,7 +58,7 @@ namespace BusManager.Api.Controllers
             var stopPoint = await _stopService.UpdateStopPoint(id, stopPointDto);
             if (stopPoint == null)
             {
-                return NotFound();
+                return NotFound(new { message = "Stop point not found." });
             }
             return Ok(stopPoint);
         }
@@ -67,12 +67,13 @@ namespace BusManager.Api.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult> Delete(string id)
         {
-            bool isDeleted = await _stopService.DeleteStopPoint(id);
-            if (!isDeleted)
+            var result = await _stopService.DeleteStopPoint(id);
+            return result.Status switch
             {
-                return NotFound();
-            }
-            return Ok(new { Success = true, Message = "Stop point deleted successfully." });
+                ServiceResultStatus.NotFound => NotFound(new { message = result.Message }),
+                ServiceResultStatus.Conflict or ServiceResultStatus.ValidationError => BadRequest(new { message = result.Message }),
+                _ => Ok(new { success = true, message = result.Message })
+            };
         }
     }
 }

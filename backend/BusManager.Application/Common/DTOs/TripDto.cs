@@ -1,3 +1,4 @@
+using System;
 using BusManager.Domain.Entities;
 
 namespace BusManager.Application.Common.DTOs
@@ -11,5 +12,20 @@ namespace BusManager.Application.Common.DTOs
         TripDirection Direction, // 0 = Outbound, 1 = Inbound
         string? Notes,
         string? ServiceCalendarId = null
+    );
+
+    public record TripDetailDto
+    (
+        string Id,
+        string BusDriverId,
+        string? RouteId,
+        string? ServiceCalendarId,
+        string Status,
+        DateTime ScheduledStartTime,
+        DateTime ScheduledArrivalTime,
+        DateTime? ActualStartTime,
+        DateTime? ActualArrivalTime,
+        string Direction,
+        string? Notes
     );
 }

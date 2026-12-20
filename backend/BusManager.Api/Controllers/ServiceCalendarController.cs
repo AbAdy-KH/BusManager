@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.Time;
@@ -23,44 +24,44 @@ namespace BusManager.Api.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Admin,Driver")]
-        public async Task<ActionResult<IEnumerable<ServiceCalendar>>> GetAll()
+        public async Task<ActionResult<IEnumerable<ServiceCalendarResponseDto>>> GetAll()
         {
             var calendars = await _calendarService.GetAllCalendars();
-            return Ok(calendars);
+            return Ok(calendars.Select(ToResponseDto));
         }
 
         [HttpGet("{id}")]
         [Authorize(Roles = "Admin,Driver")]
-        public async Task<ActionResult<ServiceCalendar>> GetById(string id)
+        public async Task<ActionResult<ServiceCalendarResponseDto>> GetById(string id)
         {
             var calendar = await _calendarService.GetCalendarById(id);
             if (calendar == null) return NotFound();
-            return Ok(calendar);
+            return Ok(ToResponseDto(calendar));
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ServiceCalendar>> Create([FromBody] ServiceCalendarDto dto)
+        public async Task<ActionResult<ServiceCalendarResponseDto>> Create([FromBody] ServiceCalendarDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
             var created = await _calendarService.CreateCalendar(dto);
             if (created == null)
             {
-                return BadRequest("Could not create service calendar. Ensure EndDate is on or after StartDate.");
+                return BadRequest(new { message = "Could not create service calendar. Ensure EndDate is on or after StartDate." });
             }
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            return CreatedAtAction(nameof(GetById), new { id = created.Id }, ToResponseDto(created));
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<ServiceCalendar>> Update(string id, [FromBody] ServiceCalendarDto dto)
+        public async Task<ActionResult<ServiceCalendarResponseDto>> Update(string id, [FromBody] ServiceCalendarDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
 
             var updated = await _calendarService.UpdateCalendar(id, dto);
             if (updated == null) return NotFound();
-            return Ok(updated);
+            return Ok(ToResponseDto(updated));
         }
 
         [HttpDelete("{id}")]
@@ -69,7 +70,7 @@ namespace BusManager.Api.Controllers
         {
             bool deleted = await _calendarService.DeleteCalendar(id);
             if (!deleted) return NotFound();
-            return Ok(new { Success = true, Message = "Service calendar deleted successfully." });
+            return Ok(new { success = true, message = "Service calendar deleted successfully." });
         }
 
         [HttpPost("{id}/generate")]
@@ -86,5 +87,20 @@ namespace BusManager.Api.Controllers
             }
             return Ok(result);
         }
+
+        private static ServiceCalendarResponseDto ToResponseDto(ServiceCalendar c) => new(
+            c.Id,
+            c.Name,
+            c.StartDate,
+            c.EndDate,
+            c.Sunday,
+            c.Monday,
+            c.Tuesday,
+            c.Wednesday,
+            c.Thursday,
+            c.Friday,
+            c.Saturday,
+            c.IsActive
+        );
     }
 }

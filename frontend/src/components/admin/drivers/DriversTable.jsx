@@ -1,4 +1,4 @@
-import { User, Award } from 'lucide-react';
+import { User, Award, Mail } from 'lucide-react';
 import { useLanguage } from '../../../context/useLanguage';
 import { useTableSearch } from '../../../hooks/useTableSearch';
 import TableHeader from '../../common/TableHeader';
@@ -7,6 +7,8 @@ import RowActions from '../../common/RowActions';
 const DRIVER_SEARCH_FIELDS = [
   (d) => d.name,
   (d) => d.licenseNumber,
+  (d) => d.email,
+  (d) => d.phoneNumber,
   (d) => d.driverId,
 ];
 
@@ -33,6 +35,7 @@ export default function DriversTable({
           <thead className="bg-stone-50 text-slate-500 uppercase font-bold tracking-wider border-b border-stone-200/80">
             <tr>
               <th className="py-3.5 px-4">{t.driverName}</th>
+              <th className="py-3.5 px-4">{t.email}</th>
               <th className="py-3.5 px-4">{t.licenseNumber}</th>
               <th className="py-3.5 px-4 text-right rtl:text-left">{t.actions}</th>
             </tr>
@@ -45,6 +48,16 @@ export default function DriversTable({
                     <User className="w-4 h-4" />
                   </div>
                   <span>{driver.name}</span>
+                </td>
+                <td className="py-3.5 px-4 text-slate-600 font-mono text-[11px]">
+                  {driver.email ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{driver.email}</span>
+                    </span>
+                  ) : (
+                    '—'
+                  )}
                 </td>
                 <td className="py-3.5 px-4 text-slate-700 font-mono">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 font-semibold text-[11px]">

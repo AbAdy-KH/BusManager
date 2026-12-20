@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.Interfaces;
 using BusManager.Application.Services.Interfaces;
@@ -21,42 +23,64 @@ namespace BusManager.Application.Services.Implementations
 
         public async Task<Route?> GetRouteById(string routeId)
         {
-            return await _unitOfWork.Route.Get(r => r.Id == routeId);
+            return await _unitOfWork.Route.Get(r => r.Id == routeId, tracked: false);
         }
 
-        public async Task<bool> CreateRoute(RouteDto routeDto)
+        public async Task<ServiceResult> CreateRoute(RouteDto routeDto)
         {
+            var normalizedName = (routeDto.Name ?? string.Empty).Trim();
             var normalizedCode = (routeDto.Code ?? string.Empty).Trim();
-            var existing = await _unitOfWork.Route.Get(r => r.Code == normalizedCode);
+            if (string.IsNullOrEmpty(normalizedName) || string.IsNullOrEmpty(normalizedCode))
+            {
+                return ServiceResult.FailValidation("Route name and code are required.");
+            }
+
+            var existing = await _unitOfWork.Route.Get(r => r.Code == normalizedCode, tracked: false);
             if (existing != null)
             {
-                return false;
+                return ServiceResult.FailConflict($"Route code '{normalizedCode}' is already in use.");
             }
 
             var newRoute = new Route
             {
-                Name = routeDto.Name.Trim(),
+                Name = normalizedName,
                 Code = normalizedCode
             };
+
             _unitOfWork.Route.Add(newRoute);
-            int rowsAffected = _unitOfWork.Save();
-            return rowsAffected > 0;
+            _unitOfWork.Save();
+            return ServiceResult.Ok("Route created successfully.");
         }
 
-        public async Task<Route?> UpdateRoute(string routeId, RouteDto routeDto)
+        public async Task<ServiceResult<Route>> UpdateRoute(string routeId, RouteDto routeDto)
         {
             var route = await _unitOfWork.Route.Get(r => r.Id == routeId);
             if (route == null)
             {
-                return null;
+                return ServiceResult<Route>.FailNotFound("Route not found.");
             }
 
-            route.Name = routeDto.Name.Trim();
-            route.Code = (routeDto.Code ?? string.Empty).Trim();
+            var normalizedName = (routeDto.Name ?? string.Empty).Trim();
+            var normalizedCode = (routeDto.Code ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(normalizedName) || string.IsNullOrEmpty(normalizedCode))
+            {
+                return ServiceResult<Route>.FailValidation("Route name and code are required.");
+            }
+
+            var duplicate = await _unitOfWork.Route.Get(
+                r => r.Id != routeId && r.Code == normalizedCode,
+                tracked: false);
+            if (duplicate != null)
+            {
+                return ServiceResult<Route>.FailConflict($"Another route already uses code '{normalizedCode}'.");
+            }
+
+            route.Name = normalizedName;
+            route.Code = normalizedCode;
 
             _unitOfWork.Route.Update(route);
             _unitOfWork.Save();
-            return route;
+            return ServiceResult<Route>.Ok(route, "Route updated successfully.");
         }
 
         public async Task<bool> DeleteRoute(string routeId)
@@ -67,7 +91,6 @@ namespace BusManager.Application.Services.Implementations
                 return false;
             }
 
-            // Nullify RouteId on any trips referencing this route before deletion
             var linkedTrips = await _unitOfWork.Trip.GetAll(t => t.RouteId == routeId);
             foreach (var trip in linkedTrips)
             {
@@ -76,8 +99,8 @@ namespace BusManager.Application.Services.Implementations
             }
 
             _unitOfWork.Route.Delete(route);
-            int rowsAffected = _unitOfWork.Save();
-            return rowsAffected > 0;
+            _unitOfWork.Save();
+            return true;
         }
     }
 }

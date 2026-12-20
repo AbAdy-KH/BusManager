@@ -7,6 +7,7 @@ using BusManager.Domain.Entities;
 using BusManager.Infrastructure;
 using BusManager.Infrastructure.Seed;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
@@ -127,6 +128,29 @@ if (app.Environment.IsDevelopment())
         app.Logger.LogWarning(ex, "Development database seeding skipped (ensure migrations have been applied).");
     }
 }
+
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var feature = context.Features.Get<IExceptionHandlerFeature>();
+        if (feature?.Error != null)
+        {
+            app.Logger.LogError(
+                feature.Error,
+                "Unhandled exception on {Method} {Path}",
+                context.Request.Method,
+                context.Request.Path);
+        }
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = "An unexpected server error occurred. Please try again."
+        });
+    });
+});
 
 app.UseHttpsRedirection();
 app.UseRateLimiter();

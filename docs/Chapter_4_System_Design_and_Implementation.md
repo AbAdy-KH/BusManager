@@ -2,70 +2,139 @@
 
 ## 4.1 Introduction
 
-Moving from requirements analysis to a working software system requires a well-structured architectural blueprint and disciplined engineering practices. While Chapter 3 established *what* the system must accomplish, this chapter explains *how* **BusManager** is architected, modeled, and implemented across both its backend and frontend subsystems.
+This chapter describes how the **BusManager** system was designed and built. Chapter 3 defined *what* the system must do (the functional and non-functional requirements). This chapter explains *how* those requirements were turned into a working system.
 
-This chapter first presents the overall client-server and real-time WebSocket architecture, detailing the four-layer **Clean Architecture** adopted on the ASP.NET Core backend and the modular **Custom-Hook Architecture** implemented on the React frontend. It then provides the detailed system design—covering functional modules, the normalized relational database schema in Microsoft SQL Server, the structural class diagram, and behavioral sequence diagrams for core workflows. Next, the chapter discusses the bilingual (Arabic RTL / English LTR) user interface design, specifies the development environment and concrete module implementations, formalizes the geospatial and scheduling algorithms used in the system, and concludes with visual documentation placeholders of the implemented screens.
+The chapter covers:
+
+- **System architecture (4.2):** the layered Clean Architecture on the backend, the React single-page application on the frontend, and how they communicate over REST and WebSockets.
+- **System design (4.3):** the main modules, the relational database schema, the class structure of the domain model, and sequence diagrams for the most important interactions.
+- **User interface design (4.4):** the layout and design principles of the Administrator Dashboard and the Driver Portal, including bilingual (Arabic/English) support.
+- **System implementation (4.5):** the development environment, how each main module was implemented, and the algorithms used (calendar-based trip generation, timezone handling, nearest-stop detection, GPS throttling, and the trip status state machine).
+- **Screenshots (4.6):** the main screens of the finished system.
 
 ---
 
 ## 4.2 System Architecture
 
-**BusManager** follows a decoupled, full-stack **Single-Page Application (SPA) + RESTful API + Real-Time WebSocket Hub** architecture, organized around strict separation of concerns.
+BusManager follows a **client–server architecture** made of three main parts:
+
+1. **Frontend client:** a React single-page application (SPA) that runs in the browser. Administrators use it on desktop; drivers use it on a smartphone or tablet.
+2. **Backend server:** an ASP.NET Core Web API organized according to **Clean Architecture**. It exposes a REST API and a real-time SignalR hub.
+3. **Database:** a Microsoft SQL Server relational database accessed through Entity Framework Core.
+
+Two external services are also used: **CartoDB Voyager** for map tiles and the public **OSRM** routing service for drawing street-following route lines.
+
+### 4.2.1 High-Level Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Clients["Client Layer (Web Browsers)"]
-        AdminUI["Admin Control Panel (React SPA)"]
-        DriverUI["Driver Operational Portal (React SPA + GPS API)"]
+    subgraph Clients["Clients (Web Browser)"]
+        A["Administrator Dashboard (Desktop)"]
+        D["Driver Portal (Smartphone / Tablet)"]
     end
 
-    subgraph External["External Geospatial Services"]
-        Carto["CartoDB Voyager Vector Tiles"]
-        OSRM["OSRM Street Routing API"]
+    subgraph Server["Backend: ASP.NET Core Web API"]
+        API["REST Controllers (JWT + RBAC)"]
+        HUB["SignalR TrackingHub (WebSockets)"]
+        APP["Application Layer (Services, DTOs, AppTime)"]
+        INF["Infrastructure Layer (EF Core, Repositories, UnitOfWork)"]
     end
 
-    subgraph Backend["Backend Server (ASP.NET Core 10.0 - Clean Architecture)"]
-        API["Presentation Layer (BusManager.Api)\nControllers, JWT Auth, Rate Limiter, SignalR Hub"]
-        APP["Application Layer (BusManager.Application)\nBusiness Services, DTOs, Interfaces"]
-        DOM["Domain Layer (BusManager.Domain)\nCore Entities & Domain Logic"]
-        INF["Infrastructure Layer (BusManager.Infrastructure)\nEF Core DbContext, Generic Repository, UnitOfWork"]
-    end
+    DB[("Microsoft SQL Server")]
+    TILES["CartoDB Map Tiles"]
+    OSRM["OSRM Routing API"]
 
-    subgraph Storage["Persistence Layer"]
-        SQL[("Microsoft SQL Server\nBusManagerDb")]
-    end
-
-    AdminUI <-->|"HTTPS REST (JSON + JWT)"| API
-    DriverUI <-->|"HTTPS REST (JSON + JWT)"| API
-    DriverUI -->|"WSS SignalR (SendBusLocation)"| API
-    API -->|"WSS SignalR (ReceiveBusLocation)"| AdminUI
-
-    AdminUI <-->|"Map Tiles & Road Polylines"| External
-    DriverUI <-->|"Map Tiles & Road Polylines"| External
-
+    A -- "HTTPS / JSON" --> API
+    D -- "HTTPS / JSON" --> API
+    D -- "GPS coordinates (WebSocket)" --> HUB
+    HUB -- "Live bus locations (WebSocket)" --> A
     API --> APP
-    APP --> DOM
-    INF --> APP
-    INF --> DOM
-    INF <-->|"EF Core / T-SQL"| SQL
+    HUB --> APP
+    APP --> INF
+    INF --> DB
+    A -. "map tiles" .-> TILES
+    D -. "map tiles" .-> TILES
+    A -. "route geometry" .-> OSRM
+    D -. "route geometry" .-> OSRM
 ```
 
-### 4.2.1 Backend Clean Architecture (4 Layers)
+**Figure 4.1:** High-level architecture of BusManager.
 
-The backend solution is partitioned into four independent C# projects adhering to the Dependency Inversion Principle (inner layers never depend on outer layers):
+Communication between the client and the server uses two channels:
 
-1. **Domain Layer (`BusManager.Domain`)**: The innermost core of the system. It contains enterprise entities (`User`, `Driver`, `Bus`, `BusDriver`, `StopPoint`, `Route`, `RouteStop`, `ServiceCalendar`, `CalendarTripTemplate`, and `Trip`), enumerations (`UserRole`, `TripDirection`, `TripStatus`), and pure domain rules such as `ServiceCalendar.RunsOnDate(DateTime date)`. It has zero dependencies on web frameworks or external APIs.
-2. **Application Layer (`BusManager.Application`)**: Orchestrates business use cases. It defines Data Transfer Objects (DTOs), repository contracts (`IRepository<T>`, `IUnitOfWork`), and service implementations (`AuthService`, `BusService`, `DriverService`, `BusDriverService`, `StopPointService`, `RouteService`, `RouteStopService`, `ServiceCalendarService`, `CalendarTripTemplateService`, and `TripService`).
-3. **Infrastructure Layer (`BusManager.Infrastructure`)**: Provides concrete data-access implementations using Entity Framework Core (`ApplicationDbContext` inheriting from `IdentityDbContext<User>`), SQL Server migrations, the generic `Repository<T>` class, and transactional coordination through `UnitOfWork`.
-4. **Presentation / API Layer (`BusManager.Api`)**: The entry point of the backend. It hosts RESTful controllers, ASP.NET Core Identity Core configuration, JWT Bearer authentication middleware, fixed-window IP rate limiting, CORS policies, OpenAPI/Swagger documentation, and the real-time SignalR `TrackingHub`.
+| Channel | Technology | Used for |
+|---|---|---|
+| **REST API** | HTTPS + JSON, JWT Bearer tokens | All create/read/update/delete operations, login, token refresh, trip actions (start, cancel start, end), and trip generation. |
+| **Real-time channel** | ASP.NET Core SignalR over WebSockets | Streaming the driver's GPS position to the server and broadcasting live bus locations to all connected administrators. |
 
-### 4.2.2 Frontend Modular & Hook-Driven Architecture
+### 4.2.2 Backend: Clean Architecture
 
-The React frontend (`frontend/src/`) enforces a strict separation between **presentational UI components** and **stateful business/network logic**:
+The backend is divided into four projects. Each layer depends only on the layers inside it, so the business rules in the center do not depend on the database, the web framework, or any external service.
 
-* **Configuration & API Client Layer (`src/config/`, `src/services/`)**: Centralizes endpoint definitions (`api.config.js`), an authenticated `fetchWithAuth` HTTP client with automatic silent `401` token refresh and retry (`apiClient.js`), a reusable `createCrudService` factory, domain service modules (`busService.js`, `driverService.js`, `routeService.js`, `stopService.js`, `tripService.js`, `attendanceService.js`, `calendarService.js`), and the SignalR WebSocket manager (`trackingHubService.js`).
-* **Custom Hooks Layer (`src/hooks/`, `src/hooks/forms/`)**: Encapsulates all state management, data fetching, validation, search filtering (`useTableSearch`), generic CRUD modal workflows (`useCrudTab`), geospatial computations (`useFleetMap`, `useLocationPickerMap`, `useRouteMapModal`, `useDriverRouteMap`), GPS telemetry broadcasting (`useDriverLocationSender`), and modal form state (`useBusForm`, `useStopForm`, `useTripForm`, `useCalendarForm`, etc.).
-* **Presentational View Layer (`src/pages/`, `src/components/`, `src/locales/`)**: Stateless, responsive Tailwind CSS views grouped by functional domain (`admin/buses`, `admin/drivers`, `admin/routes`, `admin/routeStops`, `admin/stops`, `admin/trips`, `admin/calendars`, `attendance`, `driver`, `myMap`, and `common` UI primitives), backed by Arabic and English translation dictionaries.
+```mermaid
+flowchart TB
+    API["BusManager.Api - Presentation Layer (Controllers, SignalR Hub, Program.cs)"]
+    INF["BusManager.Infrastructure (ApplicationDbContext, Repositories, UnitOfWork, Migrations, DatabaseSeeder)"]
+    APP["BusManager.Application (Services, DTOs, AppTime, Repository Interfaces)"]
+    DOM["BusManager.Domain (Entities and Enums)"]
+
+    API --> APP
+    API --> INF
+    INF --> APP
+    APP --> DOM
+    INF --> DOM
+```
+
+**Figure 4.2:** Dependency direction between the backend layers.
+
+| Layer | Project | Responsibility |
+|---|---|---|
+| **Domain** | `BusManager.Domain` | Core business entities (`User`, `Driver`, `Bus`, `BusDriver`, `StopPoint`, `Route`, `RouteStop`, `Trip`, `ServiceCalendar`, `CalendarTripTemplate`) and enums (`UserRole`, `TripStatus`, `TripDirection`). It contains no database or web code. |
+| **Application** | `BusManager.Application` | Business logic in services (`TripService`, `BusDriverService`, `ServiceCalendarService`, `AuthService`, ...), Data Transfer Objects (DTOs), repository and Unit of Work interfaces, and the `AppTime` timezone helper. |
+| **Infrastructure** | `BusManager.Infrastructure` | Data access: `ApplicationDbContext` (EF Core), the generic `Repository<T>`, specific repositories, `UnitOfWork`, EF Core migrations, UTC value converters, and the development `DatabaseSeeder`. |
+| **Presentation (API)** | `BusManager.Api` | HTTP controllers, the SignalR `TrackingHub`, JWT authentication setup, CORS, rate limiting, Swagger UI, and dependency injection configuration in `Program.cs`. |
+
+A fifth project, `BusManager.Tests`, contains the automated unit tests (xUnit). It is described in Chapter 5.
+
+**Main design patterns used on the backend:**
+
+- **Repository pattern and Unit of Work:** every entity has a repository (`IBusRepository`, `ITripRepository`, ...) built on a generic `Repository<T>`. The `IUnitOfWork` groups all repositories and saves changes in a single transaction.
+- **Dependency Injection:** services and repositories are registered in the ASP.NET Core container and injected through constructors. This keeps classes loosely coupled and makes them easy to test.
+- **DTO pattern:** controllers receive and return DTOs (for example `TripDto`, `TripListDto`, `BusLocationDto`) instead of database entities. This hides internal fields and prevents JSON serialization cycles.
+- **Result object:** trip actions return a `TripActionResult` (`Success`, `NotFound`, `Forbidden`, `InvalidState`), which the controller maps to the correct HTTP status code (`200`, `404`, `403`, `400`).
+
+### 4.2.3 Frontend Architecture
+
+The frontend is a React 19 single-page application built with Vite. Its code is organized by responsibility so that UI components stay small and simple:
+
+```mermaid
+flowchart TB
+    PAGES["Pages (LoginPage, AdminPage, BusDriverPage, DriverPage, NotFoundPage)"]
+    COMP["Components (admin, driver, myMap, common, layout)"]
+    HOOKS["Custom Hooks (useAdminPage, useDriverPage, useDriverLocationSender, useCrudTab, forms)"]
+    SERV["Services (apiClient, authService, tripService, busService, calendarService, trackingHubService)"]
+    CTX["Context (AuthContext, LanguageContext)"]
+    BACK["Backend REST API + SignalR Hub"]
+
+    PAGES --> COMP
+    PAGES --> HOOKS
+    COMP --> HOOKS
+    HOOKS --> SERV
+    HOOKS --> CTX
+    SERV --> BACK
+```
+
+**Figure 4.3:** Frontend layers.
+
+| Folder | Responsibility |
+|---|---|
+| `pages/` | One component per screen. Pages are thin: they call a page hook and pass data to components. |
+| `components/` | Reusable UI, grouped by domain: `admin/buses`, `admin/drivers`, `admin/trips`, `admin/calendars`, `admin/stops`, `admin/routes`, `admin/routeStops`, `driver/`, `myMap/` (maps), `common/` (shared tables, buttons, filter bars), and `layout/`. |
+| `hooks/` | All state and logic: data loading, form handling (`hooks/forms/*`), live tracking, map behavior (`useDriverRouteMap`, `useFleetMap`, `useLocationPickerMap`), and generic helpers (`useCrudTab`, `useTableSearch`, `useGroupedTrips`). |
+| `services/` | All HTTP and SignalR calls. `apiClient.js` attaches the JWT token and automatically refreshes it when it expires. Each domain has its own service file. |
+| `context/` | Global state: `AuthContext` (current user and roles) and `LanguageContext` (Arabic/English and RTL/LTR). |
+| `config/api.config.js` | One central list of every backend route and the SignalR hub URL. |
+| `locales/` | Translation dictionaries `en.js` and `ar.js`. |
 
 ---
 
@@ -73,163 +142,175 @@ The React frontend (`frontend/src/`) enforces a strict separation between **pres
 
 ### 4.3.1 System Components / Modules
 
-The system is decomposed into six cohesive functional modules:
+The system is divided into seven functional modules:
 
-| Module | Primary Responsibility | Key Backend & Frontend Artifacts |
-| :--- | :--- | :--- |
-| **1. Authentication & RBAC Security** | User registration, login, short-lived JWT access token issuance, BCrypt-hashed refresh token rotation, logout revocation, and login rate limiting. | `AuthController`, `AuthService`, `AuthContext.jsx`, `authService.js`, `LoginPage.jsx` |
-| **2. Fleet & Personnel Management** | Full CRUD administration of buses (number, plate number, seat capacity, active status) and drivers (name, license number, contact info), enforcing uniqueness rules. | `BusController`, `DriverController`, `BusesTab.jsx`, `DriversTab.jsx` |
-| **3. Geospatial Route & Stop Sequencing** | Interactive map-based creation of pickup/drop-off stop points, route definition, ordered assignment of stops along routes (`SequenceOrder`, `EstimatedMinutesFromStart`), and street-level route visualization. | `StopController`, `RouteController`, `RouteStopController`, `LocationPickerMap.jsx`, `RouteMapModal.jsx` |
-| **4. Daily Attendance & Bus Dispatch** | Daily pairing of present drivers with active buses (`BusDriver`), live attendance rate KPI calculation, and date-filtered dispatch history. | `BusDriverController`, `BusDriverService`, `BusDriverPage.jsx`, `useAttendance.js` |
-| **5. Service Calendar & Trip Lifecycle Engine** | Definition of recurring semester/weekly calendars (`ServiceCalendar`), timeless recurring trip slots (`CalendarTripTemplate`), 1-click automated daily trip generation, and real-time trip execution (`Scheduled` → `InProgress` → `Completed`). | `ServiceCalendarController`, `CalendarTripTemplateController`, `TripController`, `CalendarsTab.jsx`, `TripsTab.jsx` |
-| **6. Real-Time GPS Telemetry & Driver Navigation** | Continuous browser GPS capture on driver devices, SignalR WebSocket streaming to the `"Admins"` monitoring group, live fleet map rendering, and driver active-route navigation with nearest-stop detection. | `TrackingHub`, `trackingHubService.js`, `useDriverLocationSender.js`, `FleetMap.jsx`, `DriverRouteMap.jsx` |
-
----
+| # | Module | Main users | Description |
+|---|---|---|---|
+| 1 | **Authentication & Authorization** | All | Login with email and password, JWT access tokens (5-minute lifetime), rotating refresh tokens (7-day lifetime, stored as BCrypt hashes), logout, login rate limiting (5 attempts per minute per IP), and role-based access (`Admin`, `Driver`). Only an Admin can register new accounts. |
+| 2 | **Fleet & Personnel Management** | Admin | Create, view, edit and delete buses (number, plate, capacity, active status) and drivers (name, email, phone, license number). |
+| 3 | **Stop & Route Management** | Admin | Create stop points by clicking on an interactive map, create routes, and attach stops to a route in a fixed order (`RouteStop`) with estimated minutes from the start. A popup map shows the full route and its numbered stops. |
+| 4 | **Attendance & Bus Assignment** | Admin | Assign a bus to a driver for a specific day (`BusDriver`). This daily assignment links the driver to the bus for trips and live tracking. |
+| 5 | **Trip & Service Calendar Management** | Admin | Create trips manually, or define a **service calendar** (date range + operating weekdays) with **trip templates** (route, bus, driver, departure and arrival time). The system then generates all trips for a selected day automatically. Trips are grouped by status: Scheduled, In Progress, Completed. |
+| 6 | **Real-Time Tracking** | Driver → Admin | The Driver Portal reads the device GPS and sends it to the SignalR hub. The server checks the driver's assignment for today, attaches the real bus information, and broadcasts it to all administrators, who see the bus moving on the Live Fleet Map. |
+| 7 | **Driver Portal** | Driver | Shows the driver's assigned bus and today's trips, lets the driver start, cancel the start of, or end a trip, and shows a live route map with ordered stops, the street-following route line, and the nearest stop. |
 
 ### 4.3.2 Database Design
 
-The persistence layer uses **Microsoft SQL Server** managed via Entity Framework Core Code-First migrations. The schema is normalized to **Third Normal Form (3NF)** and uses **Table-Per-Hierarchy (TPH)** inheritance for `User` and `Driver` (stored in the `Users` table with a `Discriminator` column), alongside ASP.NET Identity role tables (`Roles`, `UserRoles`).
+The database is a relational SQL Server database created with EF Core **code-first migrations**. ASP.NET Core Identity provides the user and role tables, which were renamed to `Users`, `Roles` and `UserRoles`.
 
-#### Entity-Relationship Diagram (ERD)
+#### Entity–Relationship Diagram
 
 ```mermaid
 erDiagram
-    Users ||--o{ UserRoles : "assigned"
-    Roles ||--o{ UserRoles : "grants"
-    Users ||--o{ BusesDrivers : "DriverId (TPH Driver)"
-    Buses ||--o{ BusesDrivers : "BusId"
-    BusesDrivers ||--o{ Trips : "BusDriverId"
-    Routes ||--o{ Trips : "RouteId"
-    ServiceCalendars ||--o{ Trips : "ServiceCalendarId"
-    ServiceCalendars ||--o{ CalendarTripTemplates : "ServiceCalendarId"
-    Routes ||--o{ CalendarTripTemplates : "RouteId"
-    Buses ||--o{ CalendarTripTemplates : "BusId"
-    Users ||--o{ CalendarTripTemplates : "DriverId"
-    Routes ||--o{ RouteStops : "RouteId"
-    StopPoints ||--o{ RouteStops : "StopPointId"
+    USERS ||--o{ USER_ROLES : has
+    ROLES ||--o{ USER_ROLES : has
+    USERS ||--o{ BUSES_DRIVERS : "drives (as Driver)"
+    BUSES ||--o{ BUSES_DRIVERS : "assigned in"
+    BUSES_DRIVERS ||--o{ TRIPS : "operates"
+    ROUTES ||--o{ TRIPS : "followed by"
+    SERVICE_CALENDARS ||--o{ TRIPS : "generates"
+    ROUTES ||--o{ ROUTE_STOPS : contains
+    STOP_POINTS ||--o{ ROUTE_STOPS : "appears in"
+    SERVICE_CALENDARS ||--o{ CALENDAR_TRIP_TEMPLATES : defines
+    ROUTES ||--o{ CALENDAR_TRIP_TEMPLATES : "used by"
+    BUSES ||--o{ CALENDAR_TRIP_TEMPLATES : "used by"
+    USERS ||--o{ CALENDAR_TRIP_TEMPLATES : "assigned driver"
 
-    Users {
-        nvarchar_450 Id PK
-        nvarchar_max Name
-        nvarchar_256 Email
-        nvarchar_256 NormalizedUserName UK
-        nvarchar_max PasswordHash
-        nvarchar_21 Discriminator "User | Driver"
-        nvarchar_max LicenseNumber "Driver only"
-        nvarchar_max RefreshTokenHash
-        datetime2 RefreshTokenExpiresAt
-        datetime2 RefreshTokenRevokedAt
+    USERS {
+        string Id PK
+        string Name
+        string Email
+        string PhoneNumber
+        string PasswordHash
+        string Discriminator "User or Driver"
+        string LicenseNumber "Driver only"
+        string RefreshTokenHash
+        datetime RefreshTokenExpiresAt
+        datetime RefreshTokenRevokedAt
     }
-
-    Buses {
-        nvarchar_450 Id PK
+    ROLES {
+        string Id PK
+        string Name "Admin, Driver, Student"
+    }
+    USER_ROLES {
+        string UserId PK, FK
+        string RoleId PK, FK
+    }
+    BUSES {
+        string Id PK
         int Number
-        nvarchar_max PlateNumber
+        string PlateNumber
         int Capacity
-        bit IsActive
+        bool IsActive
     }
-
-    BusesDrivers {
-        nvarchar_450 Id PK
-        nvarchar_450 BusId FK
-        nvarchar_450 DriverId FK
-        datetime2 CreatedAt
+    BUSES_DRIVERS {
+        string Id PK
+        string BusId FK
+        string DriverId FK
+        datetime CreatedAt "UTC, defines the assignment day"
     }
-
-    StopPoints {
-        nvarchar_450 Id PK
-        nvarchar_100 Name
-        nvarchar_255 Address
-        decimal_9_6 Latitude
-        decimal_9_6 Longitude
-        bit IsDropPoint
-        bit IsActive
+    STOP_POINTS {
+        string Id PK
+        string Name
+        string Address
+        decimal Latitude "precision 9,6"
+        decimal Longitude "precision 9,6"
+        bool IsDropPoint
+        bool IsActive
     }
-
-    Routes {
-        nvarchar_450 Id PK
-        nvarchar_200 Name
-        nvarchar_50 Code
+    ROUTES {
+        string Id PK
+        string Name
+        string Code
     }
-
-    RouteStops {
-        nvarchar_450 RouteId PK, FK
-        nvarchar_450 StopPointId PK, FK
+    ROUTE_STOPS {
+        string RouteId PK, FK
+        string StopPointId PK, FK
         int SequenceOrder
         int EstimatedMinutesFromStart
     }
-
-    ServiceCalendars {
-        nvarchar_450 Id PK
-        nvarchar_150 Name
-        datetime2 StartDate
-        datetime2 EndDate
-        bit Sunday
-        bit Monday
-        bit Tuesday
-        bit Wednesday
-        bit Thursday
-        bit Friday
-        bit Saturday
-        bit IsActive
+    TRIPS {
+        string Id PK
+        string BusDriverId FK
+        string RouteId FK
+        string ServiceCalendarId FK
+        int Status "0 Scheduled, 1 InProgress, 2 Completed, 3 Cancelled"
+        int Direction "0 Outbound, 1 Inbound"
+        datetime ScheduledStartTime "UTC"
+        datetime ScheduledArrivalTime "UTC"
+        datetime ActualStartTime "UTC"
+        datetime ActualArrivalTime "UTC"
+        string Notes
     }
-
-    CalendarTripTemplates {
-        nvarchar_450 Id PK
-        nvarchar_450 ServiceCalendarId FK
-        nvarchar_450 RouteId FK
-        nvarchar_450 BusId FK
-        nvarchar_450 DriverId FK
-        time DepartureTime
-        time ArrivalTime
-        int Direction
-        nvarchar_500 Notes
-        bit IsActive
+    SERVICE_CALENDARS {
+        string Id PK
+        string Name
+        date StartDate
+        date EndDate
+        bool Sunday
+        bool Monday
+        bool Tuesday
+        bool Wednesday
+        bool Thursday
+        bool Friday
+        bool Saturday
+        bool IsActive
     }
-
-    Trips {
-        nvarchar_450 Id PK
-        nvarchar_450 BusDriverId FK
-        nvarchar_450 RouteId FK
-        nvarchar_450 ServiceCalendarId FK
-        int Status
-        datetime2 ScheduledStartTime
-        datetime2 ActualStartTime
-        datetime2 ScheduledArrivalTime
-        datetime2 ActualArrivalTime
+    CALENDAR_TRIP_TEMPLATES {
+        string Id PK
+        string ServiceCalendarId FK
+        string RouteId FK
+        string BusId FK
+        string DriverId FK
+        time DepartureTime "local Jordan time"
+        time ArrivalTime "local Jordan time"
         int Direction
-        nvarchar_max Notes
+        string Notes
+        bool IsActive
     }
 ```
 
-#### Key Relational & Referential Integrity Design Decisions
+**Figure 4.4:** Entity–Relationship Diagram of the BusManager database.
 
-1. **Composite Primary Key on `RouteStops` (`RouteId`, `StopPointId`)**: Guarantees at the database level that the same stop point cannot be added twice to the same route while storing route-specific attributes (`SequenceOrder` and `EstimatedMinutesFromStart`).
-2. **Fixed-Precision Geospatial Coordinates (`decimal(9, 6)`)**: `StopPoint.Latitude` and `StopPoint.Longitude` use exact decimal precision (`9` digits total, `6` after the decimal point), providing ~11 cm sub-meter positional resolution without floating-point rounding drift.
-3. **Separation of Recurring Templates vs. Dated Trips**: `CalendarTripTemplates` stores date-independent `time` (`TimeSpan`) columns (`DepartureTime`, `ArrivalTime`), whereas `Trips` stores concrete `datetime2` timestamps (`ScheduledStartTime`, `ActualStartTime`) and links to a daily `BusDriver` attendance record.
-4. **Non-Destructive Historical Preservation (`ON DELETE SET NULL`)**: Foreign keys from `Trips.ServiceCalendarId` and `CalendarTripTemplates.RouteId` use `DeleteBehavior.SetNull` (and `RouteService.DeleteRoute` detaches linked trips), ensuring that deleting a route or semester calendar never wipes out historical completed trip records. Conversely, deleting a `ServiceCalendar` cascades (`DeleteBehavior.Cascade`) to its own `CalendarTripTemplates`.
+#### Table Descriptions
 
----
+| Table | Purpose | Key design decisions |
+|---|---|---|
+| `Users` | Stores all user accounts (administrators and drivers). | Uses ASP.NET Core Identity. `Driver` inherits from `User` (Table-Per-Hierarchy), so drivers are stored in the same table with an extra `LicenseNumber` column and a `Discriminator` column. Refresh tokens are stored only as BCrypt hashes. |
+| `Roles`, `UserRoles` | Role-based access control. | Roles are `Admin`, `Driver` and `Student` (Student is reserved for future work). |
+| `Buses` | Fleet vehicles. | `IsActive` allows hiding a bus without deleting it. |
+| `BusesDrivers` | Daily driver–bus assignment (attendance). | `CreatedAt` (UTC) decides which operational day the assignment belongs to. Trips reference this table, so a trip always knows both its driver and its bus. |
+| `StopPoints` | Pickup and drop-off locations. | Coordinates are stored as `decimal(9,6)` (about 0.1 m precision). `IsDropPoint` separates drop-off and pickup points on the map. |
+| `Routes` | Named bus lines (for example "University – City Center"). | Has a short `Code` for quick identification. |
+| `RouteStops` | Ordered stops of each route (many-to-many between `Routes` and `StopPoints`). | Composite primary key `(RouteId, StopPointId)`. `SequenceOrder` defines the order; `EstimatedMinutesFromStart` supports arrival estimates. |
+| `Trips` | One bus journey along a route at a specific time. | All four timestamps are stored in **UTC**. `ServiceCalendarId` is set when the trip was generated from a calendar (set to `NULL` if the calendar is deleted). |
+| `ServiceCalendars` | Recurring schedule period (for example a semester). | Inspired by the GTFS `calendar.txt` standard: a date range plus seven weekday flags. `StartDate`/`EndDate` are date-only values. |
+| `CalendarTripTemplates` | Reusable daily trip pattern inside a calendar. | Times are stored as local wall-clock `TimeSpan` values (for example 08:00) and converted to UTC when trips are generated. Deleted together with their calendar (cascade delete). |
+
+**Timestamp policy:** every point in time (`Trips` timestamps, `BusesDrivers.CreatedAt`, refresh-token dates) is stored in UTC. EF Core value converters mark these values as `DateTimeKind.Utc` when they are read, so the API always returns ISO-8601 strings ending with `Z`, and the browser converts them to local time correctly.
 
 ### 4.3.3 Class Diagram
 
-The structural class diagram below illustrates the core domain entities, repository and unit-of-work abstractions, application services, and API/Hub endpoints.
+Figure 4.5 shows the domain entities and their relationships. Figure 4.6 shows the main service classes and how they depend on the repository abstractions.
 
 ```mermaid
 classDiagram
-    class User {
+    class IdentityUser {
         +string Id
-        +string Name
         +string Email
-        +string? RefreshTokenHash
-        +DateTime? RefreshTokenExpiresAt
-        +DateTime? RefreshTokenRevokedAt
+        +string UserName
+        +string PhoneNumber
+        +string PasswordHash
     }
-
+    class User {
+        +string Name
+        +string RefreshTokenHash
+        +DateTime RefreshTokenExpiresAt
+        +DateTime RefreshTokenRevokedAt
+    }
     class Driver {
         +string LicenseNumber
     }
-
     class Bus {
         +string Id
         +int Number
@@ -237,51 +318,65 @@ classDiagram
         +int Capacity
         +bool IsActive
     }
-
     class BusDriver {
         +string Id
         +string BusId
         +string DriverId
         +DateTime CreatedAt
     }
-
     class StopPoint {
         +string Id
         +string Name
-        +string? Address
+        +string Address
         +decimal Latitude
         +decimal Longitude
         +bool IsDropPoint
         +bool IsActive
     }
-
     class Route {
         +string Id
         +string Name
         +string Code
+        +ICollection~RouteStop~ RouteStops
     }
-
     class RouteStop {
         +string RouteId
         +string StopPointId
         +int SequenceOrder
-        +int? EstimatedMinutesFromStart
+        +int EstimatedMinutesFromStart
     }
-
+    class Trip {
+        +string Id
+        +string BusDriverId
+        +string RouteId
+        +string ServiceCalendarId
+        +TripStatus Status
+        +TripDirection Direction
+        +DateTime ScheduledStartTime
+        +DateTime ScheduledArrivalTime
+        +DateTime ActualStartTime
+        +DateTime ActualArrivalTime
+        +string Notes
+    }
     class ServiceCalendar {
         +string Id
         +string Name
         +DateTime StartDate
         +DateTime EndDate
-        +bool Sunday..Saturday
+        +bool Sunday
+        +bool Monday
+        +bool Tuesday
+        +bool Wednesday
+        +bool Thursday
+        +bool Friday
+        +bool Saturday
         +bool IsActive
         +RunsOnDate(DateTime date) bool
     }
-
     class CalendarTripTemplate {
         +string Id
         +string ServiceCalendarId
-        +string? RouteId
+        +string RouteId
         +string BusId
         +string DriverId
         +TimeSpan DepartureTime
@@ -289,193 +384,286 @@ classDiagram
         +TripDirection Direction
         +bool IsActive
     }
-
-    class Trip {
-        +string Id
-        +string BusDriverId
-        +string? RouteId
-        +string? ServiceCalendarId
-        +TripStatus Status
-        +DateTime ScheduledStartTime
-        +DateTime? ActualStartTime
-        +DateTime ScheduledArrivalTime
-        +DateTime? ActualArrivalTime
-        +TripDirection Direction
-        +string? Notes
+    class TripStatus {
+        <<enumeration>>
+        Scheduled
+        InProgress
+        Completed
+        Cancelled
+    }
+    class TripDirection {
+        <<enumeration>>
+        Outbound
+        Inbound
     }
 
-    class IRepository~T~ {
-        <<interface>>
-        +Add(T entity) void
-        +Update(T entity) void
-        +Delete(T entity) void
-        +Get(filter, includeProperties, tracked) Task~T~
-        +GetAll(filter, includeProperties) Task~IEnumerable~
-    }
-
-    class IUnitOfWork {
-        <<interface>>
-        +IBusRepository Bus
-        +IDriverRepository Driver
-        +IStopPointRepository Stop
-        +ITripRepository Trip
-        +IBusDriverRepository BusDriver
-        +IRouteRepository Route
-        +IRouteStopRepository RouteStop
-        +IServiceCalendarRepository ServiceCalendar
-        +ICalendarTripTemplateRepository CalendarTripTemplate
-        +Save() int
-    }
-
-    class ServiceCalendarService {
-        -IUnitOfWork _unitOfWork
-        +GetAllCalendars() Task
-        +CreateCalendar(ServiceCalendarDto dto) Task
-        +GenerateTripsForDateAsync(string calendarId, DateTime targetDate) Task
-    }
-
-    class TripService {
-        -IUnitOfWork _unitOfWork
-        +GetTripsList(DateTime? date) Task
-        +CreateAsync(TripDto dto) Task
-        +StartTripAsync(string id) Task
-        +EndTripAsync(string id) Task
-    }
-
-    class TrackingHub {
-        +JoinAdminGroup() Task
-        +SendBusLocation(BusLocationDto location) Task
-    }
-
+    IdentityUser <|-- User
     User <|-- Driver
-    Bus "1" <-- "*" BusDriver
-    Driver "1" <-- "*" BusDriver
-    BusDriver "1" <-- "*" Trip
-    Route "0..1" <-- "*" Trip
-    ServiceCalendar "0..1" <-- "*" Trip
-    ServiceCalendar "1" <-- "*" CalendarTripTemplate
-    Route "1" <-- "*" RouteStop
-    StopPoint "1" <-- "*" RouteStop
-    IUnitOfWork ..> IRepository~T~ : exposes
-    ServiceCalendarService --> IUnitOfWork : uses
-    TripService --> IUnitOfWork : uses
+    BusDriver "*" --> "1" Bus
+    BusDriver "*" --> "1" Driver
+    Trip "*" --> "1" BusDriver
+    Trip "*" --> "0..1" Route
+    Trip "*" --> "0..1" ServiceCalendar
+    Route "1" *-- "*" RouteStop
+    RouteStop "*" --> "1" StopPoint
+    ServiceCalendar "1" *-- "*" CalendarTripTemplate
+    CalendarTripTemplate "*" --> "0..1" Route
+    CalendarTripTemplate "*" --> "1" Bus
+    CalendarTripTemplate "*" --> "1" Driver
+    Trip ..> TripStatus
+    Trip ..> TripDirection
 ```
 
----
+**Figure 4.5:** Domain model class diagram.
+
+```mermaid
+classDiagram
+    class TripController {
+        +GetAll(date) 
+        +GetMyTrips(date)
+        +GetById(id)
+        +StartTrip(id)
+        +CancelStartTrip(id)
+        +EndTrip(id)
+    }
+    class ITripService {
+        <<interface>>
+        +GetTripsList(date)
+        +GetMyTripsAsync(driverId, date)
+        +StartTripAsync(id, userId, isAdmin) TripActionResult
+        +CancelStartTripAsync(id, userId, isAdmin) TripActionResult
+        +EndTripAsync(id, userId, isAdmin) TripActionResult
+    }
+    class TripService
+    class IServiceCalendarService {
+        <<interface>>
+        +GenerateTripsForDateAsync(calendarId, date)
+    }
+    class ServiceCalendarService
+    class IBusDriverService {
+        <<interface>>
+        +GetTodayAssignmentByDriverId(driverId)
+        +CreateBusDriver(dto)
+    }
+    class BusDriverService
+    class TrackingHub {
+        +JoinAdminGroup()
+        +SendBusLocation(DriverLocationInputDto)
+    }
+    class IUnitOfWork {
+        <<interface>>
+        +Trip
+        +BusDriver
+        +ServiceCalendar
+        +CalendarTripTemplate
+        +Save() int
+    }
+    class UnitOfWork
+    class AppTime {
+        <<static>>
+        +OperationalTimeZone
+        +TodayLocalDate
+        +GetUtcRangeForLocalDate(date)
+        +ToUtc(dateTime)
+        +LocalDateAndTimeToUtc(date, time)
+    }
+
+    TripController --> ITripService
+    ITripService <|.. TripService
+    IServiceCalendarService <|.. ServiceCalendarService
+    IBusDriverService <|.. BusDriverService
+    TrackingHub --> IBusDriverService
+    TripService --> IUnitOfWork
+    ServiceCalendarService --> IUnitOfWork
+    BusDriverService --> IUnitOfWork
+    IUnitOfWork <|.. UnitOfWork
+    TripService ..> AppTime
+    ServiceCalendarService ..> AppTime
+    BusDriverService ..> AppTime
+```
+
+**Figure 4.6:** Main service classes and their dependencies.
 
 ### 4.3.4 Sequence Diagrams
 
-#### 1. JWT Authentication & Silent Refresh-Token Rotation Flow
-
-Access tokens are deliberately short-lived (5 minutes) to minimize exposure, while 7-day refresh tokens are hashed with BCrypt in SQL Server and rotated silently whenever an API call encounters a `401 Unauthorized` response.
+#### (a) Login and Automatic Token Refresh
 
 ```mermaid
 sequenceDiagram
-    actor User as Admin / Driver
-    participant SPA as React SPA (apiClient.js)
-    participant Auth as AuthController / AuthService
-    participant API as Protected API Controller
-    participant DB as SQL Server (Users)
+    actor U as User
+    participant FE as React App (apiClient)
+    participant AC as AuthController
+    participant AS as AuthService
+    participant DB as SQL Server
 
-    User->>SPA: Enter Email & Password
-    SPA->>Auth: POST /api/auth/login (Rate-Limited)
-    Auth->>DB: Verify Email & PasswordHash
-    Auth->>Auth: Generate 5-min JWT + 64-byte RefreshToken
-    Auth->>DB: Save BCrypt.Hash(RefreshToken), ExpiresAt (+7d)
-    Auth-->>SPA: 200 OK { accessToken, refreshToken }
+    U->>FE: Enter email and password
+    FE->>AC: POST /api/auth/login
+    AC->>AS: Login(dto)
+    AS->>DB: Find user, check password hash
+    AS->>AS: Create JWT (5 min) + random refresh token
+    AS->>DB: Save BCrypt hash of refresh token (7 days)
+    AS-->>FE: { accessToken, refreshToken }
+    FE->>FE: Store tokens, read roles from JWT, open dashboard
 
-    Note over SPA,API: Later, after 5 minutes (AccessToken expired)
-    SPA->>API: GET /api/trip (Bearer expiredToken)
-    API-->>SPA: 401 Unauthorized
-    SPA->>Auth: POST /api/auth/refresh { accessToken, refreshToken }
-    Auth->>Auth: Extract userId from expired JWT signature
-    Auth->>DB: Load User, check RevokedAt == null & BCrypt.Verify()
-    Auth->>DB: Rotate new BCrypt RefreshTokenHash
-    Auth-->>SPA: 200 OK { newAccessToken, newRefreshToken }
-    SPA->>API: Retry GET /api/trip (Bearer newAccessToken)
-    API-->>SPA: 200 OK [ TripListDto... ]
+    Note over FE: Later, the access token is about to expire
+    FE->>AC: POST /api/auth/refresh (both tokens)
+    AC->>AS: Refresh(dto)
+    AS->>DB: Verify refresh token hash, not expired or revoked
+    AS->>DB: Replace with a new refresh token hash (rotation)
+    AS-->>FE: New { accessToken, refreshToken }
+    FE->>AC: Retry the original request with the new token
 ```
 
-#### 2. Automated Daily Trip Generation from `ServiceCalendar`
+**Figure 4.7:** Login and token refresh sequence.
+
+#### (b) Real-Time Bus Tracking
 
 ```mermaid
 sequenceDiagram
-    actor Admin
-    participant UI as GenerateTripsModal (React)
-    participant Ctrl as ServiceCalendarController
-    participant Svc as ServiceCalendarService
-    participant UoW as UnitOfWork / SQL Server
+    actor Dr as Driver
+    participant DP as Driver Portal
+    participant H as TrackingHub (SignalR)
+    participant BDS as BusDriverService
+    participant DB as SQL Server
+    participant AD as Admin Fleet Map
 
-    Admin->>UI: Select Calendar & Target Date, click "Generate"
-    UI->>Ctrl: POST /api/ServiceCalendar/{id}/generate?date=2026-11-29
-    Ctrl->>Svc: GenerateTripsForDateAsync(id, targetDate)
-    Svc->>UoW: Get ServiceCalendar by id
-    Svc->>Svc: Validate calendar.RunsOnDate(targetDay)
-    Svc->>UoW: Load active CalendarTripTemplates (ordered by DepartureTime)
-    Svc->>UoW: Bulk preload targetDay BusDrivers & existing Trips
+    AD->>H: Connect (JWT) and JoinAdminGroup()
+    Dr->>DP: Open Driver Portal
+    DP->>DP: navigator.geolocation.watchPosition()
+    loop Every GPS update (throttled)
+        DP->>H: SendBusLocation({ latitude, longitude })
+        H->>H: Check role = Driver and coordinates are valid
+        H->>BDS: GetTodayAssignmentByDriverId(driverId from JWT)
+        BDS->>DB: Find today's assignment (Jordan day, UTC range)
+        DB-->>BDS: Assignment with Bus and Driver
+        BDS-->>H: BusId, BusNumber, PlateNumber, DriverName
+        H-->>AD: ReceiveBusLocation(BusLocationDto)
+        AD->>AD: Move bus marker on the map
+    end
+```
 
-    loop For each CalendarTripTemplate
-        Svc->>Svc: Combine targetDay + DepartureTime / ArrivalTime
-        alt Identical Trip already exists
-            Svc->>Svc: Increment skippedTrips
-        else New Trip needed
-            opt BusDriver assignment missing on targetDay
-                Svc->>UoW: Queue new BusDriver attendance record
+**Figure 4.8:** Real-time tracking sequence. The driver only sends coordinates; the server decides which bus they belong to, so a driver cannot pretend to be another bus.
+
+#### (c) Generating Trips from a Service Calendar
+
+```mermaid
+sequenceDiagram
+    actor A as Admin
+    participant FE as Admin Dashboard
+    participant SC as ServiceCalendarController
+    participant SS as ServiceCalendarService
+    participant DB as SQL Server
+
+    A->>FE: Choose calendar and date, click Generate
+    FE->>SC: POST /api/ServiceCalendar/{id}/generate?date=YYYY-MM-DD
+    SC->>SS: GenerateTripsForDateAsync(id, date)
+    SS->>DB: Load calendar
+    SS->>SS: calendar.RunsOnDate(date)?
+    alt Calendar does not run on this date
+        SS-->>FE: Success = false, message
+    else Calendar runs on this date
+        SS->>DB: Load active templates, the day's assignments and existing trips
+        loop For each template
+            SS->>SS: Convert local times to UTC (AppTime)
+            alt Same trip already exists
+                SS->>SS: Skip (count as skipped)
+            else New trip
+                SS->>SS: Reuse or create BusDriver assignment
+                SS->>SS: Create Trip (Scheduled)
             end
-            Svc->>UoW: Queue new Scheduled Trip linked to BusDriverId
         end
+        SS->>DB: Save all changes once
+        SS-->>FE: Generated, Skipped, CreatedAssignments counts
     end
-
-    Svc->>UoW: Save() (Single atomic transaction)
-    Svc-->>Ctrl: GenerateCalendarTripsResultDto
-    Ctrl-->>UI: 200 OK { generatedTripsCount, skippedTripsCount, createdAssignmentsCount }
-    UI->>UI: Refresh Admin Trips Table for targetDate
+    FE->>A: Show summary and refresh the trips list
 ```
 
-#### 3. Real-Time Bus GPS Tracking & Active Trip Execution
+**Figure 4.9:** Calendar-based trip generation sequence.
+
+#### (d) Starting a Trip
 
 ```mermaid
 sequenceDiagram
-    actor Driver
-    participant DriverUI as Driver Portal (Browser GPS)
-    participant Hub as SignalR TrackingHub
-    participant TripAPI as TripController
-    participant AdminUI as Admin Live Fleet Map
+    actor Dr as Driver
+    participant DP as Driver Portal
+    participant TC as TripController
+    participant TS as TripService
+    participant DB as SQL Server
 
-    AdminUI->>Hub: Connect WSS /trackingHub?access_token=JWT
-    AdminUI->>Hub: Invoke JoinAdminGroup()
-    Hub->>Hub: Verify Role == "Admin", add to "Admins" group
-
-    Driver->>DriverUI: Open Driver Panel & Click "Start Trip"
-    DriverUI->>TripAPI: POST /api/trip/{id}/start
-    TripAPI-->>DriverUI: 200 OK (Status = InProgress, ActualStartTime = UtcNow)
-    DriverUI->>DriverUI: Render DriverRouteMap (OSRM path + ordered stops)
-
-    loop watchPosition (Moved > 3m & >= 5s, or 15s heartbeat)
-        DriverUI->>DriverUI: Capture GPS (lat, lng, accuracy) & update Nearest Stop
-        DriverUI->>Hub: Invoke SendBusLocation({ busId, latitude, longitude })
-        Hub->>Hub: Verify Role == "Driver"
-        Hub-->>AdminUI: Broadcast ReceiveBusLocation({ busId, latitude, longitude })
-        AdminUI->>AdminUI: Smoothly update live bus marker on FleetMap
+    Dr->>DP: Click "Start Trip"
+    DP->>TC: POST /api/trip/{id}/start (JWT)
+    TC->>TS: StartTripAsync(id, userId, isAdmin)
+    TS->>DB: Load trip and its BusDriver
+    alt Trip not found
+        TS-->>TC: NotFound
+        TC-->>DP: 404
+    else Driver is not assigned to this trip
+        TS-->>TC: Forbidden
+        TC-->>DP: 403
+    else Trip is not Scheduled, or driver already has a trip in progress
+        TS-->>TC: InvalidState + message
+        TC-->>DP: 400 { message }
+    else Allowed
+        TS->>DB: Status = InProgress, ActualStartTime = now (UTC)
+        TS-->>TC: Success
+        TC-->>DP: 200 { id, status, actualStartTime }
+        DP->>DP: Reload trips, show route map
     end
-
-    Driver->>DriverUI: Click "End Trip" upon reaching final stop
-    DriverUI->>TripAPI: POST /api/trip/{id}/end
-    TripAPI-->>DriverUI: 200 OK (Status = Completed, ActualArrivalTime = UtcNow)
 ```
+
+**Figure 4.10:** Start trip sequence with ownership and status validation.
 
 ---
 
 ## 4.4 User Interface Design
 
-The user interface of **BusManager** was designed around clarity, low cognitive load, operational speed, and full bilingual accessibility:
+### 4.4.1 Design Principles
 
-1. **Consistent Design System**: Built with **Tailwind CSS v4** and **Lucide** iconography, using a clean neutral palette (`stone-50` backgrounds, `white` elevated cards with `rounded-2xl` borders) paired with semantic status colors: **Indigo** for primary navigation and routes, **Emerald** for active/in-progress states and start stops, **Amber** for scheduled/warning states, **Sky** for driver telemetry, and **Rose** for drop points and destructive actions.
-2. **Bilingual RTL & LTR Layout Engine**: Managed through `LanguageContext`, allowing instant one-click switching between **Arabic (`dir="rtl"`)** and **English (`dir="ltr"`)**. Directional icons, table alignments (`text-left rtl:text-right`), paddings, and form controls automatically mirror across languages.
-3. **Interactive Map-First UX**:
-   * **Stop Coordinate Picker (`LocationPickerMap.jsx`)**: Replaces error-prone manual coordinate typing inside `StopModal` with a crosshair interactive map where admins click or drag a pin to capture exact 6-decimal latitude/longitude coordinates.
-   * **Route & Stop Sequence Visualization (`RouteMapModal.jsx`)**: Clicking any route row opens a split-view modal displaying the street-snapped route line, color-coded numbered stop pins (`1, 2, 3...`), and an interactive stop sequence timeline sidebar with estimated minutes (`+15 min`).
-   * **Driver Operational Cockpit (`DriverPage.jsx` & `DriverRouteMap.jsx`)**: Combines a live GPS transmission status bar, an interactive route navigation map showing the driver's pulsing bus marker alongside numbered stops and a live **"Nearest Stop"** badge, and one-tap **Start Trip / End Trip** action buttons.
+The user interface was designed around the following principles:
+
+1. **Role-based screens:** after login, each user is sent to the screen for their role. Administrators see the Admin Dashboard; drivers see the Driver Portal. Frontend routes are protected by a `RequireRole` component, and the backend enforces the same rules.
+2. **Map-first design:** location data is always shown on a map instead of as raw numbers. Stops are created by clicking on the map, routes are previewed on a map, and live buses are shown on the Fleet Map.
+3. **Bilingual and RTL support:** every label comes from the `en.js` and `ar.js` translation files. Switching to Arabic changes the whole layout to right-to-left using Tailwind's `rtl:` utilities.
+4. **Simple, neutral styling:** a light stone/slate color palette is used. Strong colors are reserved for status (blue = In Progress, amber = Scheduled, green = Completed) and for primary actions (Start Trip, End Trip).
+5. **Responsive layout:** the Admin Dashboard is optimized for desktop screens. The Driver Portal works on phones and tablets, with large buttons that are easy to tap while on duty.
+6. **Clear feedback:** loading spinners, empty-state messages, confirmation dialogs (for example before cancelling a trip start), and error banners that show the server's message (for example "Driver already has another trip in progress").
+
+### 4.4.2 Screen Map
+
+```mermaid
+flowchart TD
+    L["Login Page"] -->|Admin| AD["Admin Dashboard"]
+    L -->|Driver| DR["Driver Portal"]
+
+    AD --> T1["Live Fleet Map"]
+    AD --> T2["Trips (grouped by status)"]
+    AD --> T3["Service Calendars and Templates"]
+    AD --> T4["Routes (with route map popup)"]
+    AD --> T5["Route Stops (ordered sequence)"]
+    AD --> T6["Buses"]
+    AD --> T7["Drivers"]
+    AD --> T8["Stop Points (map picker)"]
+    AD --> ATT["Attendance / Bus Assignment Page"]
+
+    DR --> D1["Live Route Map (stops, route line, nearest stop)"]
+    DR --> D2["Today's Trips (Start / Cancel Start / End)"]
+```
+
+**Figure 4.11:** Navigation structure of the user interface.
+
+### 4.4.3 Main Screens
+
+| Screen | Main elements |
+|---|---|
+| **Login Page** | Email and password fields, show/hide password, error messages (including rate-limit message), language switch. |
+| **Admin Dashboard** | Header with live connection status of the SignalR hub and a refresh button; a tab bar with item counts (Fleet Map, Trips, Calendars, Routes, Route Stops, Buses, Drivers, Stops); a global search box that filters the active table. |
+| **Live Fleet Map** | MapLibre map centered on Irbid, purple circles for drop-off points, red circles for pickup points, and a bus marker for each active bus showing bus number and driver name. |
+| **Trips Tab** | Date picker, status filter (All / In Progress / Scheduled / Completed) with counts, trips grouped into sections, and buttons to add a trip or generate trips from a calendar. |
+| **Calendars Tab** | List of service calendars with weekday badges and date ranges; a popup to manage trip templates; a popup to generate trips for a chosen date. |
+| **Stops Tab** | Table of stops plus a form where the location is chosen by clicking on a map (`LocationPickerMap`). |
+| **Routes / Route Stops Tabs** | Route list with a "view on map" popup (`RouteMapModal`) and a table to add stops to a route with order and estimated minutes. |
+| **Attendance Page** | Date selector, list of daily bus–driver assignments, and a form to assign a bus to a driver. |
+| **Driver Portal** | Live route map of the selected trip (numbered stops, street-following line, driver's own bus marker, "closest stop" highlight, "center on bus" and "fit route" buttons), an ordered stop list, and today's trips table with Start / Cancel Start / End buttons. |
 
 ---
 
@@ -483,108 +671,208 @@ The user interface of **BusManager** was designed around clarity, low cognitive 
 
 ### 4.5.1 Development Environment
 
-The system was developed and tested using the following software stack and tooling:
-
-| Category | Technology / Tool | Version / Details |
-| :--- | :--- | :--- |
-| **Operating System** | Fedora Linux (Workstation) | Linux x86_64 |
-| **Backend Runtime & Framework** | .NET SDK & ASP.NET Core Web API | .NET 10.0 |
-| **ORM & Database** | Entity Framework Core + Microsoft SQL Server | EF Core 10.0.11 |
-| **Real-Time Communication** | ASP.NET Core SignalR + `@microsoft/signalr` | v10.0.11 (WebSockets) |
-| **Authentication & Hashing** | `JwtBearer` + ASP.NET Identity Core + `BCrypt.Net-Next` | JWT (HMAC-SHA256), BCrypt v4.2.0 |
-| **Frontend Framework & Build Tool** | React + Vite | React 19.2.8, Vite 8.2.2 |
-| **Routing & Styling** | React Router DOM + Tailwind CSS | React Router 7.18.3, Tailwind CSS 4.3.3 |
-| **Geospatial & Mapping Engine** | MapLibre GL JS + `react-map-gl` + OSRM API | MapLibre GL 6.15.0, `react-map-gl` 8.1.3 |
-| **IDE & Version Control** | Visual Studio Code / Antigravity IDE + Git | Git, Swagger UI (`Swashbuckle` 10.2.3) |
-
----
+| Category | Tool / Technology | Version | Purpose |
+|---|---|---|---|
+| Operating system | Fedora Linux | — | Development machine (laptop). |
+| Backend framework | .NET SDK / ASP.NET Core Web API | 10.0 | REST API, dependency injection, middleware. |
+| ORM | Entity Framework Core (SQL Server provider) | 10.0.11 | Database access, code-first migrations. |
+| Database | Microsoft SQL Server | — | Relational data storage. |
+| Authentication | ASP.NET Core Identity, JWT Bearer, BCrypt.Net-Next | 10.0 / 4.2.0 | User store, password hashing, tokens, refresh-token hashing. |
+| Real-time | ASP.NET Core SignalR (server) / `@microsoft/signalr` (client) | 10.0 | WebSocket communication for live tracking. |
+| API documentation | OpenAPI + Swagger UI | — | Exploring and testing endpoints during development. |
+| Frontend library | React / React DOM | 19.2 | User interface. |
+| Build tool | Vite | 8.2 | Development server and production build. |
+| Routing (frontend) | React Router | 7.18 | Page navigation and protected routes. |
+| Styling | Tailwind CSS | 4.3 | Utility-first styling and RTL support. |
+| Maps | MapLibre GL JS + react-map-gl | 6.15 / 8.1 | Interactive vector maps. |
+| Map data | CartoDB Voyager tiles, OSRM public API | — | Basemap and street-following route geometry. |
+| Icons | lucide-react | 1.37 | UI icons. |
+| Testing | xUnit, Moq, EF Core SQLite in-memory | 2.9 / 4.20 / 10.0.11 | Automated unit tests (Chapter 5). |
+| Code editor | Visual Studio Code | — | Editing and debugging. |
+| Version control | Git | — | Source code history. |
 
 ### 4.5.2 Implementation of Main Modules
 
-1. **Generic Repository & Unit of Work (`Repository.cs`, `UnitOfWork.cs`)**:
-   * `Repository<T>` implements `GetAll()` using `.AsNoTracking()` by default to maximize read performance on dashboard lists and avoid unnecessary EF Core Change Tracker memory overhead, while `Get()` supports optional eager loading via comma-separated navigation paths (e.g., `"BusDriver, BusDriver.Driver, BusDriver.Bus, Route, ServiceCalendar"`).
-   * `UnitOfWork` aggregates all nine domain repositories over a single scoped `ApplicationDbContext` instance so multi-entity operations (such as auto-creating `BusDriver` assignments while generating daily `Trip` records) commit atomically.
+#### (1) Authentication and Authorization
 
-2. **JWT Authentication, Refresh Rotation, & Rate Limiting (`Program.cs`, `AuthService.cs`)**:
-   * `Program.cs` configures `AddIdentityCore<User>()` with `JwtBearerDefaults.AuthenticationScheme` (`ClockSkew = TimeSpan.Zero`) and attaches a custom `OnMessageReceived` hook that extracts `?access_token=` from query strings exclusively for `/trackingHub` WebSocket handshakes.
-   * Login and refresh endpoints are protected by the `"AuthLimit"` `FixedWindowRateLimiter` (maximum 5 attempts per minute per IP address, returning `429 Too Many Requests` on abuse).
-   * Refresh tokens are generated using 64 cryptographically random bytes (`RandomNumberGenerator`) and stored only as BCrypt hashes (`RefreshTokenHash`), preventing token theft even if database records were exposed.
+- **Login:** `AuthService.Login` finds the user by email and checks the password with ASP.NET Core Identity. On success it creates a **JWT access token** valid for 5 minutes. The token contains the user ID (`NameIdentifier`), email, name, and roles.
+- **Refresh token rotation:** a 64-byte random refresh token is generated, and only its **BCrypt hash** is saved in the `Users` table with a 7-day expiry. Each refresh replaces it with a new token, so a stolen old token cannot be reused. Logout clears the hash and records `RefreshTokenRevokedAt`.
+- **Frontend:** `apiClient.fetchWithAuth` adds the `Authorization: Bearer` header. If the token is close to expiry, `getValidAccessToken` refreshes it first; if the server returns `401`, the request is retried once after refreshing. Multiple simultaneous refreshes are merged into one request.
+- **Authorization:** controllers use `[Authorize(Roles = "Admin")]` or `[Authorize(Roles = "Admin,Driver")]`. Registration of new users is restricted to administrators. The login and refresh endpoints are protected by a fixed-window **rate limiter** (5 requests per minute per IP address).
+- **Ownership checks:** a driver can only read or change their own trips and assignments. The user ID is always taken from the JWT, never from the request body.
 
-3. **Real-Time SignalR Hub (`TrackingHub.cs`)**:
-   * Protected with `[Authorize]` at the hub class level.
-   * Enforces strict server-side role checks (`Context.User?.IsInRole("Admin")` in `JoinAdminGroup` and `Context.User?.IsInRole("Driver")` in `SendBusLocation`), ensuring GPS telemetry is only accepted from authenticated drivers and only broadcast to authenticated administrators in the `"Admins"` group.
+#### (2) Fleet, Stop and Route Management
 
-4. **Reusable Frontend Hooks & Service Factory (`apiClient.js`, `useCrudTab.js`, `useTableSearch.js`)**:
-   * `createCrudService(routes)` generates standardized `getAll`, `getById`, `create`, `update`, and `remove` methods for domain services, eliminating repetitive boilerplate.
-   * `useCrudTab` abstracts modal open/edit/close state, delete confirmations, and post-save list refreshing across all seven administrative tabs.
-   * Dedicated form hooks (`src/hooks/forms/use*Form.js`) isolate form state, input validation, and API submission away from JSX components.
+Each entity (buses, drivers, stops, routes, route stops) has a controller, a service, and a repository. On the frontend, the generic `useCrudTab` hook and `createCrudService` factory provide the same add/edit/delete/search behavior for every tab, which removed a lot of duplicated code.
 
----
+- **Map-based stop creation:** `LocationPickerMap` lets the administrator click on the map to place a stop. The latitude and longitude fields are filled automatically, and a marker shows the selected point.
+- **Route preview:** `RouteMapModal` loads the ordered stops of a route and draws numbered markers and the route line.
 
-### 4.5.3 Algorithms / Models Used
+#### (3) Attendance and Bus Assignment
 
-#### 1. Haversine Great-Circle Distance Algorithm (Real-Time Nearest-Stop Detection)
-In `useDriverRouteMap.js`, whenever the driver's browser captures an updated GPS coordinate $(\phi_1, \lambda_1)$, the system computes the spherical surface distance $d$ (in meters) to every stop $(\phi_2, \lambda_2)$ along the active route using the **Haversine formula**:
+`BusDriverService.CreateBusDriver` stores the assignment with a UTC `CreatedAt`. Before saving, it checks whether the same driver and bus were already assigned on the same **Jordan calendar day**, to avoid duplicates. `GetTodayAssignmentByDriverId` returns the driver's bus for today; it is used by the Driver Portal and by the tracking hub.
 
-$$a = \sin^2\left(\frac{\Delta\phi}{2}\right) + \cos(\phi_1)\cdot\cos(\phi_2)\cdot\sin^2\left(\frac{\Delta\lambda}{2}\right)$$
+#### (4) Trip Management and the Trip Status State Machine
 
-$$c = 2 \cdot \operatorname{atan2}\left(\sqrt{a}, \sqrt{1 - a}\right), \quad d = R \cdot c$$
+`TripService` implements the trip life cycle. Every action loads the trip, checks ownership, and checks that the change is allowed in the current state. The state machine is described in Section 4.5.3 (Algorithm 5).
 
-where $R = 6,371,000\text{ m}$ is the mean radius of the Earth and angles are converted to radians. The stop yielding $\min(d)$ is dynamically highlighted on both the driver's live map and sequence timeline as the **Nearest Stop**.
+- `GET /api/trip?date=` (Admin) returns all trips of a Jordan calendar day.
+- `GET /api/trip/my?date=` (Driver) returns only the current driver's trips, filtered in the database.
+- `POST /api/trip/{id}/start`, `/cancel-start`, `/end` change the status and record `ActualStartTime` / `ActualArrivalTime` in UTC.
 
-#### 2. Spatial-Temporal GPS Throttling & Heartbeat Filtering
-Continuously firing WebSocket packets on every raw OS geolocation callback drains mobile battery and floods server bandwidth with redundant stationary coordinates. In `useDriverLocationSender.js`, an adaptive filter evaluates each incoming position against the last transmitted state $(lat_{last}, lng_{last}, t_{last})$:
-* **Initial Fix**: Transmit immediately if $lat_{last} = \text{null}$.
-* **Significant Movement**: Transmit if $\Delta t \ge 5\text{ s}$ **and** $(|lat - lat_{last}| > 0.00003^\circ \lor |lng - lng_{last}| > 0.00003^\circ)$, which corresponds to a physical displacement of approximately $3.3\text{ meters}$.
-* **Periodic Heartbeat**: Transmit if $\Delta t \ge 15\text{ s}$ regardless of movement, confirming to administrators that a stopped bus is still online.
+On the frontend, `useGroupedTrips` groups the trips by status, and `TripStatusFilterBar` lets the user filter them.
 
-#### 3. Idempotent Calendar-to-Trip Schedule Generation Algorithm
-Implemented in `ServiceCalendarService.GenerateTripsForDateAsync(calendarId, targetDate)`:
-1. **Calendar Rule Evaluation**: Verifies `calendar.IsActive`, `StartDate <= targetDay <= EndDate`, and matches `targetDay.DayOfWeek` against the 7 day-of-week flags (`Sunday`..`Saturday`).
-2. **Bulk Preloading ($O(1)$ Query Count)**: Preloads existing `BusDriver` assignments and `Trip` records for `[targetDay, targetDay + 1 day)` in two bulk queries prior to iteration, preventing $N+1$ SQL round-trips.
-3. **Overnight Time-Span Resolution**: Combines `targetDay + DepartureTime`; if `ArrivalTime < DepartureTime` (trips crossing midnight), shifts `ArrivalTime` to `targetDay.AddDays(1)`.
-4. **Idempotency & Attendance Auto-Provisioning**: Skips any template slot whose `(RouteId, Direction, ScheduledStartTime, DriverId, BusId)` tuple already exists on `targetDay`. If the required `(DriverId, BusId)` pair lacks a `BusDriver` attendance record for `targetDay`, one is instantiated and cached in memory so subsequent trips by the same crew reuse the same `BusDriverId` within a single atomic `SaveChanges()` commit.
+#### (5) Service Calendars and Automatic Trip Generation
 
-#### 4. Street-Level OSRM Polyline Routing with Graceful Fallback & Dynamic Bounding-Box Framing
-In `useRouteMapModal.js` and `useDriverRouteMap.js`:
-* Ordered route stops $(S_1, S_2, \dots, S_n)$ sorted by `SequenceOrder` are formatted into a coordinate query `lng1,lat1;lng2,lat2;...` and requested from the OSRM driving endpoint (`overview=full&geometries=geojson`) to render realistic road-following curves. If offline or unreachable, the algorithm falls back seamlessly to a direct GeoJSON `LineString` connecting the stop coordinates.
-* A bounding box $[(\min\lambda, \min\phi), (\max\lambda, \max\phi)]$ is computed across all stops on the route and passed to MapLibre's `fitBounds()` with 55px padding so routes of any geographic scale frame automatically on screen.
+A `ServiceCalendar` defines *when* service runs (a date range plus weekday flags). Its `CalendarTripTemplate` records define *what* runs each day (route, bus, driver, departure, arrival, direction). `ServiceCalendarService.GenerateTripsForDateAsync` turns the templates into real trips for one date (Algorithm 1). The administrator uses `CalendarsTab`, `CalendarTemplatesModal`, and `GenerateTripsModal` on the frontend.
+
+#### (6) Real-Time Tracking
+
+- **Driver side (`useDriverLocationSender`):** after loading today's assignment, the hook starts `navigator.geolocation.watchPosition` with high accuracy. Updates are throttled (Algorithm 4) and sent with `trackingHubService.sendDriverLocation`, which only sends `{ latitude, longitude }`.
+- **Server side (`TrackingHub`):** the hub requires an authenticated user. `SendBusLocation` checks that the caller has the Driver role, validates the coordinates (latitude −90 to 90, longitude −180 to 180, not NaN/Infinity, not 0,0), finds today's assignment using the driver ID from the JWT, and broadcasts a `BusLocationDto` (bus ID, bus number, plate, driver name, coordinates, UTC timestamp) to the `Admins` group.
+- **Admin side (`useAdminPage` + `FleetMap`):** the admin connects with automatic reconnection, joins the `Admins` group, and keeps a dictionary of the latest location per bus ID. Each update moves the matching marker.
+- **Browser connection:** because browsers cannot send custom headers on WebSocket connections, the JWT is sent in the `access_token` query string, and the server reads it only for the `/trackingHub` path.
+
+#### (7) Driver Portal
+
+`useDriverPage` loads the driver's trips, chooses which trip to show (the one in progress, or the one the driver selected), and loads that route's stops. `DriverRouteMap` shows the route line, numbered stops (green = first, red = last), the driver's own bus marker, and highlights the nearest stop (Algorithm 3). Errors from the server, such as trying to start a second trip, are shown in a dismissible banner.
+
+#### (8) Bilingual Support
+
+`LanguageContext` stores the selected language, provides the translation object `t`, and sets the page direction (`dir="rtl"` for Arabic). Components never contain hard-coded text; they use keys such as `t.startTrip`.
+
+### 4.5.3 Algorithms Used
+
+#### Algorithm 1: Calendar-Based Trip Generation
+
+**Input:** calendar ID, target date (Jordan local date).
+**Output:** number of generated trips, skipped duplicates, and created assignments.
+
+```text
+1.  calendar ← load calendar by ID
+2.  IF calendar not found → return failure
+3.  IF NOT calendar.RunsOnDate(targetDate) → return failure ("does not operate on this day")
+4.  templates ← active templates of calendar, ordered by DepartureTime
+5.  IF templates is empty → return failure
+6.  (startUtc, endUtc) ← UTC range of targetDate in Jordan time
+7.  assignments ← BusDriver records with CreatedAt in [startUtc, endUtc)
+8.  existingTrips ← Trips with ScheduledStartTime in [startUtc, endUtc)
+9.  FOR EACH template t:
+10.     start   ← LocalDateAndTimeToUtc(targetDate, t.DepartureTime)
+11.     IF t.ArrivalTime ≥ t.DepartureTime
+12.         arrival ← LocalDateAndTimeToUtc(targetDate, t.ArrivalTime)
+13.     ELSE                                   // trip passes midnight
+14.         arrival ← LocalDateAndTimeToUtc(targetDate + 1 day, t.ArrivalTime)
+15.     IF a trip with same route, direction, start, driver and bus exists
+16.         skipped ← skipped + 1; CONTINUE
+17.     a ← assignment for (t.DriverId, t.BusId) in assignments
+18.     IF a is null
+19.         a ← new BusDriver(t.DriverId, t.BusId, CreatedAt = 06:00 local on targetDate)
+20.         add a; createdAssignments ← createdAssignments + 1
+21.     add new Trip(a, t.Route, start, arrival, t.Direction, Status = Scheduled)
+22.     generated ← generated + 1
+23. save all changes in one transaction
+24. return (generated, skipped, createdAssignments)
+```
+
+`RunsOnDate` returns true only if the calendar is active, the date is between `StartDate` and `EndDate` (both included), and the flag for that weekday is set. The duplicate check (step 15) makes the operation safe to run more than once for the same day.
+
+#### Algorithm 2: Operational Timezone Handling (`AppTime`)
+
+The server stores time in UTC, but users think in Jordan local time (UTC+3). Mixing the two caused real bugs, for example a driver opening the portal between 00:00 and 03:00 received *yesterday's* bus, because the UTC date was still the previous day. The static `AppTime` helper solves this in one place:
+
+- The operational timezone is resolved once: `APP_TIMEZONE` environment variable → `Asia/Amman` (Linux) → `Jordan Standard Time` (Windows) → UTC.
+- **Day range:** a local date D is converted into the half-open UTC interval `[D 00:00 local, (D+1) 00:00 local)`. For 2026-12-14 this is `[2026-12-13 21:00Z, 2026-12-14 21:00Z)`. Using `< next midnight` instead of `≤ 23:59:59` also includes fractional seconds.
+- **ToUtc:** values marked UTC are kept; local values are converted; unspecified values are treated as Jordan time.
+- **LocalDateAndTimeToUtc:** combines a date and a wall-clock time (for example 08:00) in Jordan time and converts it to UTC (05:00Z).
+
+#### Algorithm 3: Nearest Stop Detection (Haversine Formula)
+
+The Driver Portal highlights the stop closest to the bus. The straight-line distance on the Earth's surface between the bus position $(\varphi_1, \lambda_1)$ and each stop $(\varphi_2, \lambda_2)$ is computed with the Haversine formula:
+
+$$
+a = \sin^2\left(\frac{\Delta\varphi}{2}\right) + \cos\varphi_1 \cos\varphi_2 \sin^2\left(\frac{\Delta\lambda}{2}\right)
+$$
+
+$$
+d = 2R \cdot \operatorname{atan2}\left(\sqrt{a}, \sqrt{1-a}\right), \quad R = 6{,}371{,}000 \text{ m}
+$$
+
+The stop with the smallest $d$ is marked as the "closest stop". The calculation runs again every time a new GPS position arrives.
+
+#### Algorithm 4: GPS Update Throttling
+
+Sending every GPS reading would waste battery and network data, while sending too rarely would make the map lag. A new position is sent only when one of these conditions is true:
+
+```text
+IF no position has been sent yet
+   OR (at least 5 seconds passed AND the bus moved more than about 3 meters)
+   OR at least 15 seconds passed (heartbeat, so admins know the bus is still online)
+THEN send the position and remember its time and coordinates
+```
+
+Positions are not sent until the driver's bus assignment has been loaded, and the first position after that is sent immediately.
+
+#### Algorithm 5: Trip Status State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Scheduled: Trip created or generated
+    Scheduled --> InProgress: Start (owner or Admin, and no other trip in progress)
+    InProgress --> Scheduled: Cancel start (pressed by mistake)
+    InProgress --> Completed: End
+    Completed --> [*]
+```
+
+**Figure 4.12:** Trip status state machine.
+
+| Action | Allowed only when | Effect | Otherwise |
+|---|---|---|---|
+| Start | Status is `Scheduled`, and the driver has no other trip `InProgress` | `InProgress`, `ActualStartTime = now (UTC)` | `400 InvalidState` |
+| Cancel start | Status is `InProgress` | `Scheduled`, `ActualStartTime = null` | `400 InvalidState` |
+| End | Status is `InProgress` | `Completed`, `ActualArrivalTime = now (UTC)` | `400 InvalidState` |
+| Any action by another driver | — | — | `403 Forbidden` |
+
+#### Algorithm 6: Street-Following Route Line with Fallback
+
+To draw a realistic route, the ordered stop coordinates are sent to the OSRM routing service (`/route/v1/driving/lng,lat;lng,lat;...`), which returns the road path as GeoJSON. If OSRM is not reachable, the map falls back to straight lines between the stops in their sequence order, so the route is always visible.
 
 ---
 
 ## 4.6 Screenshots of the Implemented System
 
-> **Note for Final Report Assembly**: Insert the captured application screenshots in the placeholders below when exporting the final document.
+| Figure | Screen | What the screenshot should show |
+|---|---|---|
+| Figure 4.13 | Login Page | The login form (English), and optionally the Arabic RTL version. |
+| Figure 4.14 | Admin Dashboard – Live Fleet Map | The tab bar with counts, the hub status "Connected", pickup/drop-off stops, and at least one live bus marker with its tooltip. |
+| Figure 4.15 | Trips Tab | Trips grouped into In Progress, Scheduled and Completed sections, with the status filter bar. |
+| Figure 4.16 | Add / Edit Trip Form | The trip form with driver–bus assignment, route, calendar and times. |
+| Figure 4.17 | Service Calendars Tab | A calendar with weekday badges and date range. |
+| Figure 4.18 | Calendar Templates Popup | The list of templates (route, bus, driver, departure, arrival). |
+| Figure 4.19 | Generate Trips Popup | The result summary (generated, skipped, assignments created). |
+| Figure 4.20 | Stop Point Form with Map Picker | Selecting a stop location by clicking on the map. |
+| Figure 4.21 | Route Map Popup | A route drawn on the map with numbered stops. |
+| Figure 4.22 | Route Stops Tab | Ordered stops of a route with estimated minutes. |
+| Figure 4.23 | Buses and Drivers Tabs | The buses table and the drivers table. |
+| Figure 4.24 | Attendance Page | Daily bus–driver assignments and the assign form. |
+| Figure 4.25 | Driver Portal – Route Map | The active trip's route line, numbered stops, the driver's bus marker and the "closest stop" badge. |
+| Figure 4.26 | Driver Portal – Today's Trips | Trips with Start, Cancel Start and End buttons, and an error banner example. |
+| Figure 4.27 | Arabic Interface | Any main screen in Arabic to show RTL support. |
 
-* **Figure 4.1: Bilingual Login Interface** — *Displays the authentication page with role-aware redirection and instant Arabic/English toggle.*
-  `[Insert Screenshot: LoginPage.jsx (English LTR & Arabic RTL)]`
+**Example of how to insert a screenshot in Markdown:**
 
-* **Figure 4.2: Administrator Live Fleet Map** — *Shows real-time active bus markers streaming over SignalR alongside color-coded pickup (purple) and drop-off (red) stop points in Irbid.*
-  `[Insert Screenshot: AdminPage.jsx — Live Map Tab]`
-
-* **Figure 4.3: Interactive Map Stop-Point Picker Modal** — *Illustrates creating/editing a stop point by clicking or dragging a pin directly on the MapLibre canvas.*
-  `[Insert Screenshot: StopModal.jsx with LocationPickerMap]`
-
-* **Figure 4.4: Route & Ordered Stop Sequence Visualization Popup** — *Shows the street-snapped indigo route polyline, numbered Start/Intermediate/End stop markers, and the interactive stop sequence timeline with estimated travel minutes.*
-  `[Insert Screenshot: RouteMapModal.jsx]`
-
-* **Figure 4.5: Service Calendars & Recurring Trip Templates Management** — *Displays semester calendars with active day-of-week pills (`Sun`–`Thu`) and the recurring time-slot configuration modal.*
-  `[Insert Screenshot: CalendarsTab.jsx & CalendarTemplatesModal.jsx]`
-
-* **Figure 4.6: One-Click Daily Trip Generation Modal** — *Shows generating a full day's scheduled trips and driver-bus assignments from an active service calendar.*
-  `[Insert Screenshot: GenerateTripsModal.jsx & TripsTab.jsx]`
-
-* **Figure 4.7: Daily Driver Attendance & Bus Assignment Dashboard** — *Displays attendance KPI cards (Total Drivers, Present, Absent, Buses in Service, Attendance Rate) and daily check-in records.*
-  `[Insert Screenshot: BusDriverPage.jsx]`
-
-* **Figure 4.8: Driver Operational Cockpit & Live Route Navigation Map** — *Shows the driver's live GPS bus marker on the active route, real-time Nearest Stop badge, and Start/End Trip lifecycle buttons.*
-  `[Insert Screenshot: DriverPage.jsx with DriverRouteMap]`
-
-* **Figure 4.9: Full Arabic (RTL) Localized Interface** — *Demonstrates complete Right-to-Left layout mirroring across navigation, tables, and modals.*
-  `[Insert Screenshot: Admin Panel in Arabic RTL Mode]`
+```markdown
+![Figure 4.14: Admin Dashboard – Live Fleet Map](images/fleet_map.png)
+```
 
 ---
 
 ## 4.7 Summary
 
-This chapter presented the architectural blueprint, database design, and concrete implementation of **BusManager**. By combining a four-layer **Clean Architecture** in ASP.NET Core 10.0 with a modular **Custom-Hook React SPA**, the system achieves high maintainability, strict Role-Based Access Control, and clear separation between UI presentation and business logic. The normalized SQL Server database models both real-time daily operations (`BusDrivers`, `Trips`) and GTFS-inspired recurring schedules (`ServiceCalendars`, `CalendarTripTemplates`), while SignalR WebSockets, MapLibre GL, OSRM street routing, and the Haversine spatial algorithm deliver hardware-free live bus tracking and driver route guidance. The next chapter evaluates the completed system through functional test cases, performance and usability discussion, and future work recommendations.
+This chapter presented the design and implementation of BusManager. The backend was built with ASP.NET Core using **Clean Architecture**, separating the Domain, Application, Infrastructure and API layers, and using the Repository, Unit of Work, Dependency Injection and DTO patterns. The frontend was built as a React single-page application organized into pages, components, custom hooks and services, with full Arabic and English support.
+
+The relational database was designed around ten main tables, with daily driver–bus assignments (`BusesDrivers`) linking drivers, buses and trips, and a GTFS-inspired service calendar model (`ServiceCalendars` and `CalendarTripTemplates`) supporting automatic trip generation. All timestamps are stored in UTC and converted using a central `AppTime` helper for the Jordan operational timezone.
+
+The main interactions—login with rotating refresh tokens, real-time tracking over SignalR, calendar-based trip generation, and trip status changes—were described with sequence diagrams. Security was enforced through JWT authentication, role-based authorization, ownership checks, server-side bus resolution in the tracking hub, input validation, and rate limiting. The chapter also explained the algorithms used: trip generation, timezone conversion, Haversine nearest-stop detection, GPS throttling, the trip status state machine, and route drawing with OSRM and a straight-line fallback.
+
+The next chapter, **Chapter 5: Testing, Results, and Conclusion**, evaluates the implemented system using automated unit tests and manual test cases, discusses the results, and presents the conclusion and future work.

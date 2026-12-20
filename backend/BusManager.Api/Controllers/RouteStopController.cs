@@ -66,7 +66,7 @@ namespace BusManager.Api.Controllers
 
         [HttpPut("{routeId}/{stopPointId}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<RouteStop>> Update(string routeId, string stopPointId, [FromBody] RouteStopDto dto)
+        public async Task<ActionResult> Update(string routeId, string stopPointId, [FromBody] RouteStopDto dto)
         {
             if (!ModelState.IsValid)
             {
@@ -78,7 +78,13 @@ namespace BusManager.Api.Controllers
             {
                 return NotFound();
             }
-            return Ok(updated);
+            return Ok(new
+            {
+                routeId = updated.RouteId,
+                stopPointId = updated.StopPointId,
+                sequenceOrder = updated.SequenceOrder,
+                estimatedMinutesFromStart = updated.EstimatedMinutesFromStart
+            });
         }
 
         [HttpDelete("{routeId}/{stopPointId}")]

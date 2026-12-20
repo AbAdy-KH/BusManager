@@ -1,5 +1,7 @@
-using BusManager.Domain.Entities;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
+using BusManager.Domain.Entities;
 
 namespace BusManager.Application.Services.Interfaces
 {
@@ -7,8 +9,8 @@ namespace BusManager.Application.Services.Interfaces
     {
         Task<IEnumerable<Route>> GetAllRoutes();
         Task<Route?> GetRouteById(string routeId);
-        Task<bool> CreateRoute(RouteDto routeDto);
-        Task<Route?> UpdateRoute(string routeId, RouteDto routeDto);
+        Task<ServiceResult> CreateRoute(RouteDto routeDto);
+        Task<ServiceResult<Route>> UpdateRoute(string routeId, RouteDto routeDto);
         Task<bool> DeleteRoute(string routeId);
     }
 }

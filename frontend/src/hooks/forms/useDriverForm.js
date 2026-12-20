@@ -8,22 +8,33 @@ export function useDriverForm({ isOpen, driver, onSuccess, onClose }) {
 
   const [name, setName] = useState('');
   const [licenseNumber, setLicenseNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setPassword('');
+
     if (isEdit) {
       const id = driver.driverId || driver.id;
-      if (driver.name !== undefined && driver.licenseNumber !== undefined) {
-        setName(driver.name || '');
-        setLicenseNumber(driver.licenseNumber || '');
-      } else if (id) {
+      setName(driver.name || '');
+      setLicenseNumber(driver.licenseNumber || '');
+      setEmail(driver.email || '');
+      setPhoneNumber(driver.phoneNumber || '');
+
+      if (id && (driver.email === undefined || driver.phoneNumber === undefined)) {
         fetchDriverById(id)
           .then((full) => {
-            setName(full?.name || '');
-            setLicenseNumber(full?.licenseNumber || '');
+            if (full) {
+              setName(full.name || '');
+              setLicenseNumber(full.licenseNumber || '');
+              setEmail(full.email || '');
+              setPhoneNumber(full.phoneNumber || '');
+            }
           })
           .catch(() => {
             setError(t.driverLoadError || 'Failed to load driver data');
@@ -32,25 +43,49 @@ export function useDriverForm({ isOpen, driver, onSuccess, onClose }) {
     } else {
       setName('');
       setLicenseNumber('');
+      setEmail('');
+      setPhoneNumber('');
     }
   }, [isOpen, driver, isEdit, t]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!name.trim()) {
-      setError(t.driverNameRequired || 'Driver name is required');
+      setError(t.driverNameRequired || 'Driver name is required.');
       return;
     }
     if (!licenseNumber.trim()) {
-      setError(t.licenseNumberRequired || 'License number is required');
+      setError(t.licenseNumberRequired || 'License number is required.');
       return;
     }
+    if (!email.trim()) {
+      setError(t.driverEmailRequired || 'Driver email is required.');
+      return;
+    }
+
+    const trimmedPassword = password.trim();
+    if (!isEdit || trimmedPassword.length > 0) {
+      if (trimmedPassword.length < 6 || !/\d/.test(trimmedPassword)) {
+        setError(
+          t.driverPasswordRequired ||
+            'Password is required (at least 6 characters with a number).'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     setError(null);
+
     const payload = {
       name: name.trim(),
       licenseNumber: licenseNumber.trim(),
+      email: email.trim(),
+      phoneNumber: phoneNumber.trim() || null,
+      password: trimmedPassword || null,
     };
+
     try {
       if (isEdit) {
         const id = driver.driverId || driver.id;
@@ -74,6 +109,12 @@ export function useDriverForm({ isOpen, driver, onSuccess, onClose }) {
     setName,
     licenseNumber,
     setLicenseNumber,
+    email,
+    setEmail,
+    phoneNumber,
+    setPhoneNumber,
+    password,
+    setPassword,
     submitting,
     error,
     handleSubmit,

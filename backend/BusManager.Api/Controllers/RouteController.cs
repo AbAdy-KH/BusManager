@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using BusManager.Application.Common.DTOs;
 using BusManager.Application.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -19,22 +22,22 @@ namespace BusManager.Api.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Admin,Driver")]
-        public async Task<ActionResult<IEnumerable<Route>>> GetAll()
+        public async Task<ActionResult<IEnumerable<RouteResponseDto>>> GetAll()
         {
             var routeList = await _routeService.GetAllRoutes();
-            return Ok(routeList);
+            return Ok(routeList.Select(ToResponseDto));
         }
 
         [HttpGet("{id}")]
         [Authorize(Roles = "Admin,Driver")]
-        public async Task<ActionResult<Route>> GetById(string id)
+        public async Task<ActionResult<RouteResponseDto>> GetById(string id)
         {
             var route = await _routeService.GetRouteById(id);
             if (route == null)
             {
-                return NotFound();
+                return NotFound(new { message = "Route not found." });
             }
-            return Ok(route);
+            return Ok(ToResponseDto(route));
         }
 
         [HttpPost]
@@ -47,29 +50,30 @@ namespace BusManager.Api.Controllers
                 return BadRequest(ModelState);
             }
 
-            bool isCreated = await _routeService.CreateRoute(routeDto);
-            if (!isCreated)
+            var result = await _routeService.CreateRoute(routeDto);
+            if (!result.Succeeded)
             {
-                return BadRequest("Could not create route.");
+                return BadRequest(new { message = result.Message });
             }
-            return Ok(new { Success = true, Message = "Route created successfully." });
+            return Ok(new { success = true, message = result.Message });
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<Route>> Update(string id, [FromBody] RouteDto routeDto)
+        public async Task<ActionResult<RouteResponseDto>> Update(string id, [FromBody] RouteDto routeDto)
         {
             if (!ModelState.IsValid)
             {
                 return BadRequest(ModelState);
             }
 
-            var updatedRoute = await _routeService.UpdateRoute(id, routeDto);
-            if (updatedRoute == null)
+            var result = await _routeService.UpdateRoute(id, routeDto);
+            return result.Status switch
             {
-                return NotFound();
-            }
-            return Ok(updatedRoute);
+                ServiceResultStatus.NotFound => NotFound(new { message = result.Message }),
+                ServiceResultStatus.Conflict or ServiceResultStatus.ValidationError => BadRequest(new { message = result.Message }),
+                _ => Ok(ToResponseDto(result.Data!))
+            };
         }
 
         [HttpDelete("{id}")]
@@ -79,10 +83,13 @@ namespace BusManager.Api.Controllers
             var isDeleted = await _routeService.DeleteRoute(id);
             if (!isDeleted)
             {
-                return NotFound();
+                return NotFound(new { message = "Route not found." });
             }
 
-            return Ok(new { Success = true, Message = "Route deleted successfully." });
+            return Ok(new { success = true, message = "Route deleted successfully." });
         }
+
+        private static RouteResponseDto ToResponseDto(Route r) =>
+            new(r.Id, r.Name, r.Code);
     }
 }

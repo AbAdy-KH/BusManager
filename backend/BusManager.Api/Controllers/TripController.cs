@@ -42,7 +42,7 @@ namespace BusManager.Api.Controllers
         }
 
         [HttpGet("{id}")]
-        public async Task<ActionResult<Trip>> GetById(string id)
+        public async Task<ActionResult<TripDetailDto>> GetById(string id)
         {
             var trip = await _tripService.GetByIdAsync(id);
             if (trip == null) return NotFound();
@@ -53,24 +53,24 @@ namespace BusManager.Api.Controllers
                 return Forbid();
             }
 
-            return Ok(trip);
+            return Ok(ToDetailDto(trip));
         }
 
         [HttpPost]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<Trip>> Create([FromBody] TripDto dto)
+        public async Task<ActionResult<TripDetailDto>> Create([FromBody] TripDto dto)
         {
             var created = await _tripService.CreateAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            return CreatedAtAction(nameof(GetById), new { id = created.Id }, ToDetailDto(created));
         }
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<Trip>> Update(string id, [FromBody] TripDto dto)
+        public async Task<ActionResult<TripDetailDto>> Update(string id, [FromBody] TripDto dto)
         {
             var updated = await _tripService.UpdateAsync(id, dto);
             if (updated == null) return NotFound();
-            return Ok(updated);
+            return Ok(ToDetailDto(updated));
         }
 
         [HttpDelete("{id}")]
@@ -125,5 +125,19 @@ namespace BusManager.Api.Controllers
             }),
             _ => BadRequest(new { message = "Unexpected trip action result." })
         };
+
+        private static TripDetailDto ToDetailDto(Trip t) => new(
+            t.Id,
+            t.BusDriverId,
+            t.RouteId,
+            t.ServiceCalendarId,
+            t.Status.ToString(),
+            t.ScheduledStartTime,
+            t.ScheduledArrivalTime,
+            t.ActualStartTime,
+            t.ActualArrivalTime,
+            t.Direction.ToString(),
+            t.Notes
+        );
     }
 }

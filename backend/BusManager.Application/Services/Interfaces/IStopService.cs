@@ -11,6 +11,6 @@ namespace BusManager.Application.Services.Interfaces
         Task<StopPoint?> GetStopPointById(string StopPointId);
         Task<bool> CreateStopPoint(StopPointDto stopPointDto);
         Task<StopPoint?> UpdateStopPoint(string stopPointId, StopPointDto stopPointDto);
-        Task<bool> DeleteStopPoint(string stopPointId);
+        Task<ServiceResult> DeleteStopPoint(string stopPointId);
     }
 }

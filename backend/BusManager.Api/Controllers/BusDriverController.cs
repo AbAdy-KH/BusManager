@@ -80,14 +80,20 @@ namespace BusManager.Api.Controllers
 
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<BusDriver>> Update(string id, [FromBody] BusDriverDto busDriverDto)
+        public async Task<ActionResult> Update(string id, [FromBody] BusDriverDto busDriverDto)
         {
             var busDriver = await _busDriverService.UpdateBusDriver(id, busDriverDto);
             if (busDriver == null)
             {
                 return NotFound();
             }
-            return Ok(busDriver);
+            return Ok(new
+            {
+                id = busDriver.Id,
+                busId = busDriver.BusId,
+                driverId = busDriver.DriverId,
+                createdAt = busDriver.CreatedAt
+            });
         }
 
         [HttpDelete("{id}")]

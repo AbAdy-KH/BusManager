@@ -91,6 +91,13 @@ namespace BusManager.Application.Services
 
         public async Task<bool> CreateBusDriver(BusDriverDto busDriverDto)
         {
+            var bus = await _unitOfWork.Bus.Get(b => b.Id == busDriverDto.BusId, tracked: false);
+            var driver = await _unitOfWork.Driver.Get(d => d.Id == busDriverDto.DriverId, tracked: false);
+            if (bus == null || driver == null)
+            {
+                return false;
+            }
+
             var createdAtUtc = busDriverDto.CreatedAt != default
                 ? AppTime.ToUtc(busDriverDto.CreatedAt)
                 : DateTime.UtcNow;

@@ -31,15 +31,7 @@ namespace BusManager.Infrastructure.Repositories
 
         public int Save()
         {
-            try
-            {
-                return _db.SaveChanges();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex.Message);
-                return 0;
-            }
+            return _db.SaveChanges();
         }
     }
 }
