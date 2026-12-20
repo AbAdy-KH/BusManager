@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace BusManager.Application.Common.DTOs;
+namespace BusManager.Application.Common.DTOs.Routes;
 
-public class RouteDto
+public class RouteRequestDto
 {
     [Required]
     [MaxLength(200)]
@@ -12,9 +12,3 @@ public class RouteDto
     [MaxLength(50)]
     public string Code { get; set; } = string.Empty;
 }
-
-public record RouteResponseDto(
-    string Id,
-    string Name,
-    string Code
-);

@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace BusManager.Application.Common.DTOs;
+namespace BusManager.Application.Common.DTOs.Routes;
 
-public class RouteStopDto
+public class RouteStopRequestDto
 {
     [Required]
     public string RouteId { get; set; } = string.Empty;

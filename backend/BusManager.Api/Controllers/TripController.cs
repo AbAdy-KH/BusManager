@@ -1,143 +1,115 @@
+using System;
+using System.Collections.Generic;
 using System.Security.Claims;
-using BusManager.Application.Common.DTOs;
+using System.Threading.Tasks;
+using BusManager.Api.Common;
+using BusManager.Application.Common.DTOs.Trips;
 using BusManager.Application.Services.Interfaces;
-using BusManager.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace BusManager.Api.Controllers
+namespace BusManager.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Roles = "Admin,Driver")]
+public class TripController : ControllerBase
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    [Authorize(Roles = "Admin,Driver")]
-    public class TripController : ControllerBase
+    private readonly ITripService _tripService;
+
+    public TripController(ITripService tripService)
     {
-        private readonly ITripService _tripService;
+        _tripService = tripService;
+    }
 
-        public TripController(ITripService tripService)
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<IEnumerable<TripResponseDto>>> GetAll([FromQuery] DateTime? date = null)
+    {
+        var tripsList = await _tripService.GetTripsList(date);
+        return Ok(tripsList);
+    }
+
+    [HttpGet("my")]
+    [Authorize(Roles = "Driver")]
+    public async Task<ActionResult<IEnumerable<TripResponseDto>>> GetMyTrips([FromQuery] DateTime? date = null)
+    {
+        var driverId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(driverId))
         {
-            _tripService = tripService;
+            return Unauthorized();
         }
 
-        [HttpGet]
-        [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<IEnumerable<TripListDto>>> GetAll([FromQuery] DateTime? date = null)
+        var trips = await _tripService.GetMyTripsAsync(driverId, date);
+        return Ok(trips);
+    }
+
+    [HttpGet("{id}")]
+    public async Task<ActionResult<TripDetailResponseDto>> GetById(string id)
+    {
+        var trip = await _tripService.GetByIdAsync(id);
+        if (trip == null) return NotFound(new { message = "Trip not found." });
+
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!User.IsInRole("Admin") && trip.DriverId != currentUserId)
         {
-            var tripsList = await _tripService.GetTripsList(date);
-            return Ok(tripsList);
+            return Forbid();
         }
 
-        [HttpGet("my")]
-        [Authorize(Roles = "Driver")]
-        public async Task<ActionResult<IEnumerable<TripListDto>>> GetMyTrips([FromQuery] DateTime? date = null)
-        {
-            var driverId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(driverId))
-            {
-                return Unauthorized();
-            }
+        return Ok(trip);
+    }
 
-            var trips = await _tripService.GetMyTripsAsync(driverId, date);
-            return Ok(trips);
-        }
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<TripDetailResponseDto>> Create([FromBody] TripRequestDto dto)
+    {
+        var created = await _tripService.CreateAsync(dto);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+    }
 
-        [HttpGet("{id}")]
-        public async Task<ActionResult<TripDetailDto>> GetById(string id)
-        {
-            var trip = await _tripService.GetByIdAsync(id);
-            if (trip == null) return NotFound();
+    [HttpPut("{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<TripDetailResponseDto>> Update(string id, [FromBody] TripRequestDto dto)
+    {
+        var result = await _tripService.UpdateAsync(id, dto);
+        return this.ToActionResult(result);
+    }
 
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!User.IsInRole("Admin") && trip.BusDriver?.DriverId != currentUserId)
-            {
-                return Forbid();
-            }
+    [HttpDelete("{id}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult> Delete(string id)
+    {
+        var result = await _tripService.DeleteAsync(id);
+        return result.Succeeded ? NoContent() : this.ToActionResult(result);
+    }
 
-            return Ok(ToDetailDto(trip));
-        }
+    [HttpPost("{id}/start")]
+    public async Task<ActionResult<TripDetailResponseDto>> StartTrip(string id)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
 
-        [HttpPost]
-        [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<TripDetailDto>> Create([FromBody] TripDto dto)
-        {
-            var created = await _tripService.CreateAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, ToDetailDto(created));
-        }
+        var result = await _tripService.StartTripAsync(id, currentUserId, User.IsInRole("Admin"));
+        return this.ToActionResult(result);
+    }
 
-        [HttpPut("{id}")]
-        [Authorize(Roles = "Admin")]
-        public async Task<ActionResult<TripDetailDto>> Update(string id, [FromBody] TripDto dto)
-        {
-            var updated = await _tripService.UpdateAsync(id, dto);
-            if (updated == null) return NotFound();
-            return Ok(ToDetailDto(updated));
-        }
+    [HttpPost("{id}/cancel-start")]
+    public async Task<ActionResult<TripDetailResponseDto>> CancelStartTrip(string id)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
 
-        [HttpDelete("{id}")]
-        [Authorize(Roles = "Admin")]
-        public async Task<IActionResult> Delete(string id)
-        {
-            await _tripService.DeleteAsync(id);
-            return NoContent();
-        }
+        var result = await _tripService.CancelStartTripAsync(id, currentUserId, User.IsInRole("Admin"));
+        return this.ToActionResult(result);
+    }
 
-        [HttpPost("{id}/start")]
-        public async Task<ActionResult> StartTrip(string id)
-        {
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
+    [HttpPost("{id}/end")]
+    public async Task<ActionResult<TripDetailResponseDto>> EndTrip(string id)
+    {
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
 
-            var result = await _tripService.StartTripAsync(id, currentUserId, User.IsInRole("Admin"));
-            return MapActionResult(result);
-        }
-
-        [HttpPost("{id}/cancel-start")]
-        public async Task<ActionResult> CancelStartTrip(string id)
-        {
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
-
-            var result = await _tripService.CancelStartTripAsync(id, currentUserId, User.IsInRole("Admin"));
-            return MapActionResult(result);
-        }
-
-        [HttpPost("{id}/end")]
-        public async Task<ActionResult> EndTrip(string id)
-        {
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(currentUserId)) return Unauthorized();
-
-            var result = await _tripService.EndTripAsync(id, currentUserId, User.IsInRole("Admin"));
-            return MapActionResult(result);
-        }
-
-        private ActionResult MapActionResult(TripActionResult result) => result.Status switch
-        {
-            TripActionStatus.NotFound => NotFound(new { message = result.Message ?? "Trip not found." }),
-            TripActionStatus.Forbidden => Forbid(),
-            TripActionStatus.InvalidState => BadRequest(new { message = result.Message ?? "Invalid trip state transition." }),
-            TripActionStatus.Success => Ok(new
-            {
-                id = result.Trip!.Id,
-                status = result.Trip.Status.ToString(),
-                actualStartTime = result.Trip.ActualStartTime,
-                actualArrivalTime = result.Trip.ActualArrivalTime
-            }),
-            _ => BadRequest(new { message = "Unexpected trip action result." })
-        };
-
-        private static TripDetailDto ToDetailDto(Trip t) => new(
-            t.Id,
-            t.BusDriverId,
-            t.RouteId,
-            t.ServiceCalendarId,
-            t.Status.ToString(),
-            t.ScheduledStartTime,
-            t.ScheduledArrivalTime,
-            t.ActualStartTime,
-            t.ActualArrivalTime,
-            t.Direction.ToString(),
-            t.Notes
-        );
+        var result = await _tripService.EndTripAsync(id, currentUserId, User.IsInRole("Admin"));
+        return this.ToActionResult(result);
     }
 }

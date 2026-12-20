@@ -1,7 +1,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Trips;
+using BusManager.Application.Common.Results;
 using BusManager.Application.Common.Time;
 using BusManager.Application.Services.Implementations;
 using BusManager.Domain.Entities;
@@ -31,7 +32,7 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.Success, result.Status);
+            Assert.Equal(ServiceResultStatus.Success, result.Status);
 
             db.ClearTracker();
             var savedTrip = await db.Context.Trips.FindAsync(trip.Id);
@@ -62,7 +63,7 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync(trip.Id, otherDriver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.Forbidden, result.Status);
+            Assert.Equal(ServiceResultStatus.Forbidden, result.Status);
 
             db.ClearTracker();
             var savedTrip = await db.Context.Trips.FindAsync(trip.Id);
@@ -89,8 +90,8 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync(trip.Id, "admin-user-id", isAdmin: true);
 
             // Assert
-            Assert.Equal(TripActionStatus.Success, result.Status);
-            Assert.Equal(TripStatus.InProgress, result.Trip!.Status);
+            Assert.Equal(ServiceResultStatus.Success, result.Status);
+            Assert.Equal("InProgress", result.Data!.Status);
         }
 
         [Fact(DisplayName = "TC-T04: Starting a non-existent trip returns NotFound")]
@@ -104,10 +105,10 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync("non-existent-id", "any-user", isAdmin: true);
 
             // Assert
-            Assert.Equal(TripActionStatus.NotFound, result.Status);
+            Assert.Equal(ServiceResultStatus.NotFound, result.Status);
         }
 
-        [Fact(DisplayName = "TC-T05: Starting a Completed trip returns InvalidState")]
+        [Fact(DisplayName = "TC-T05: Starting a Completed trip returns ValidationError")]
         public async Task StartTripAsync_CompletedTrip_ReturnsInvalidState()
         {
             // Arrange
@@ -128,7 +129,7 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.InvalidState, result.Status);
+            Assert.Equal(ServiceResultStatus.ValidationError, result.Status);
         }
 
         [Fact(DisplayName = "TC-T06: Driver with an active trip cannot start a second trip")]
@@ -160,7 +161,7 @@ namespace BusManager.Tests.Services
             var result = await service.StartTripAsync(secondTrip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.InvalidState, result.Status);
+            Assert.Equal(ServiceResultStatus.ValidationError, result.Status);
             Assert.Contains("already has another trip in progress", result.Message);
         }
 
@@ -185,7 +186,7 @@ namespace BusManager.Tests.Services
             var result = await service.CancelStartTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.Success, result.Status);
+            Assert.Equal(ServiceResultStatus.Success, result.Status);
 
             db.ClearTracker();
             var savedTrip = await db.Context.Trips.FindAsync(trip.Id);
@@ -193,7 +194,7 @@ namespace BusManager.Tests.Services
             Assert.Null(savedTrip.ActualStartTime);
         }
 
-        [Fact(DisplayName = "TC-T08: Cancelling start on a Scheduled trip returns InvalidState")]
+        [Fact(DisplayName = "TC-T08: Cancelling start on a Scheduled trip returns ValidationError")]
         public async Task CancelStartTripAsync_ScheduledTrip_ReturnsInvalidState()
         {
             // Arrange
@@ -214,7 +215,7 @@ namespace BusManager.Tests.Services
             var result = await service.CancelStartTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.InvalidState, result.Status);
+            Assert.Equal(ServiceResultStatus.ValidationError, result.Status);
         }
 
         [Fact(DisplayName = "TC-T09: Ending an InProgress trip marks it Completed and sets ActualArrivalTime")]
@@ -238,7 +239,7 @@ namespace BusManager.Tests.Services
             var result = await service.EndTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.Success, result.Status);
+            Assert.Equal(ServiceResultStatus.Success, result.Status);
 
             db.ClearTracker();
             var savedTrip = await db.Context.Trips.FindAsync(trip.Id);
@@ -247,7 +248,7 @@ namespace BusManager.Tests.Services
             Assert.Equal(DateTimeKind.Utc, savedTrip.ActualArrivalTime.Value.Kind);
         }
 
-        [Fact(DisplayName = "TC-T10: Ending a Scheduled trip directly returns InvalidState")]
+        [Fact(DisplayName = "TC-T10: Ending a Scheduled trip directly returns ValidationError")]
         public async Task EndTripAsync_ScheduledTrip_ReturnsInvalidState()
         {
             // Arrange
@@ -268,7 +269,7 @@ namespace BusManager.Tests.Services
             var result = await service.EndTripAsync(trip.Id, driver.Id, isAdmin: false);
 
             // Assert
-            Assert.Equal(TripActionStatus.InvalidState, result.Status);
+            Assert.Equal(ServiceResultStatus.ValidationError, result.Status);
         }
 
         [Fact(DisplayName = "TC-T11: GetMyTripsAsync returns only that driver's trips for the requested date")]
@@ -353,7 +354,15 @@ namespace BusManager.Tests.Services
 
             var localStart = new DateTime(2026, 12, 14, 8, 0, 0, DateTimeKind.Unspecified);
             var localArrival = new DateTime(2026, 12, 14, 9, 0, 0, DateTimeKind.Unspecified);
-            var dto = new TripDto(assignment.Id, null, localStart, localArrival, TripDirection.Outbound, "Morning");
+            var dto = new TripRequestDto
+            {
+                BusDriverId = assignment.Id,
+                RouteId = null,
+                ScheduledStartTime = localStart,
+                ScheduledArrivalTime = localArrival,
+                Direction = TripDirection.Outbound,
+                Notes = "Morning"
+            };
 
             var service = new TripService(db.UnitOfWork);
 

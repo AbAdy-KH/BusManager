@@ -1,7 +1,8 @@
 using System;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Drivers;
 using BusManager.Application.Common.Interfaces;
+using BusManager.Application.Common.Results;
 using BusManager.Application.Services.Implementations;
 using BusManager.Domain.Entities;
 using BusManager.Infrastructure.Repositories;
@@ -73,7 +74,7 @@ namespace BusManager.Tests.Services
         {
             // Arrange
             using var env = new DriverTestEnv();
-            var dto = new DriverDto
+            var dto = new DriverRequestDto
             {
                 Name = "Khaled Al-Zoubi",
                 LicenseNumber = "JOR-5001",
@@ -100,7 +101,7 @@ namespace BusManager.Tests.Services
         {
             // Arrange
             using var env = new DriverTestEnv();
-            await env.Service.CreateDriver(new DriverDto
+            await env.Service.CreateDriver(new DriverRequestDto
             {
                 Name = "First Driver",
                 LicenseNumber = "JOR-5001",
@@ -109,7 +110,7 @@ namespace BusManager.Tests.Services
             });
 
             // Act
-            var dupLicenseResult = await env.Service.CreateDriver(new DriverDto
+            var dupLicenseResult = await env.Service.CreateDriver(new DriverRequestDto
             {
                 Name = "Second Driver",
                 LicenseNumber = "JOR-5001",
@@ -117,7 +118,7 @@ namespace BusManager.Tests.Services
                 Password = "Driver123"
             });
 
-            var dupEmailResult = await env.Service.CreateDriver(new DriverDto
+            var dupEmailResult = await env.Service.CreateDriver(new DriverRequestDto
             {
                 Name = "Third Driver",
                 LicenseNumber = "JOR-5003",
@@ -135,7 +136,7 @@ namespace BusManager.Tests.Services
         {
             // Arrange
             using var env = new DriverTestEnv();
-            await env.Service.CreateDriver(new DriverDto
+            await env.Service.CreateDriver(new DriverRequestDto
             {
                 Name = "Assigned Driver",
                 LicenseNumber = "JOR-7777",

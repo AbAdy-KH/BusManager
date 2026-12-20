@@ -1,16 +1,15 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
-using BusManager.Domain.Entities;
+using BusManager.Application.Common.DTOs.Stops;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface IStopPointService
 {
-    public interface IStopPointService
-    {
-        Task<IEnumerable<StopPoint>> GetAllStops();
-        Task<StopPoint?> GetStopPointById(string StopPointId);
-        Task<bool> CreateStopPoint(StopPointDto stopPointDto);
-        Task<StopPoint?> UpdateStopPoint(string stopPointId, StopPointDto stopPointDto);
-        Task<ServiceResult> DeleteStopPoint(string stopPointId);
-    }
+    Task<IEnumerable<StopPointResponseDto>> GetAllStops();
+    Task<StopPointResponseDto?> GetStopPointById(string stopPointId);
+    Task<ServiceResult> CreateStopPoint(StopPointRequestDto stopPointDto);
+    Task<ServiceResult<StopPointResponseDto>> UpdateStopPoint(string stopPointId, StopPointRequestDto stopPointDto);
+    Task<ServiceResult> DeleteStopPoint(string stopPointId);
 }

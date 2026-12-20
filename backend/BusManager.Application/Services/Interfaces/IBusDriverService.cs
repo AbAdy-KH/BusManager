@@ -1,18 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BusManager.Domain.Entities;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Attendance;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface IBusDriverService
 {
-    public interface IBusDriverService
-    {
-        Task<IEnumerable<BusDriverListDto>> GetAllAssignments(DateTime? date = null);
-        Task<BusDriverListDto?> GetAssignmentById(string id);
-        Task<BusDriverListDto?> GetTodayAssignmentByDriverId(string driverId);
-        Task<bool> CreateBusDriver(BusDriverDto busDriverDto);
-        Task<BusDriver?> UpdateBusDriver(string busDriverId, BusDriverDto busDriverDto);
-        Task<bool> DeleteBusDriver(string busDriverId);
-    }
+    Task<IEnumerable<BusDriverResponseDto>> GetAllAssignments(DateTime? date = null);
+    Task<BusDriverResponseDto?> GetAssignmentById(string id);
+    Task<BusDriverResponseDto?> GetTodayAssignmentByDriverId(string driverId);
+    Task<ServiceResult> CreateBusDriver(BusDriverRequestDto busDriverDto);
+    Task<ServiceResult<BusDriverResponseDto>> UpdateBusDriver(string busDriverId, BusDriverRequestDto busDriverDto);
+    Task<ServiceResult> DeleteBusDriver(string busDriverId);
 }

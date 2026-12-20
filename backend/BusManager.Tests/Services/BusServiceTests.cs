@@ -1,7 +1,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Buses;
+using BusManager.Application.Common.Results;
 using BusManager.Application.Services.Implementations;
 using BusManager.Tests.Helpers;
 
@@ -20,7 +21,7 @@ namespace BusManager.Tests.Services
             var service = new BusService(db.UnitOfWork);
 
             // Try changing bus2's number to 101 (already used by bus1)
-            var conflictDto = new BusDto
+            var conflictDto = new BusRequestDto
             {
                 Number = bus1.Number,
                 PlateNumber = "12-9999",

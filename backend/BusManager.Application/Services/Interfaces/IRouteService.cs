@@ -1,16 +1,15 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
-using BusManager.Domain.Entities;
+using BusManager.Application.Common.DTOs.Routes;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface IRouteService
 {
-    public interface IRouteService
-    {
-        Task<IEnumerable<Route>> GetAllRoutes();
-        Task<Route?> GetRouteById(string routeId);
-        Task<ServiceResult> CreateRoute(RouteDto routeDto);
-        Task<ServiceResult<Route>> UpdateRoute(string routeId, RouteDto routeDto);
-        Task<bool> DeleteRoute(string routeId);
-    }
+    Task<IEnumerable<RouteResponseDto>> GetAllRoutes();
+    Task<RouteResponseDto?> GetRouteById(string routeId);
+    Task<ServiceResult> CreateRoute(RouteRequestDto routeDto);
+    Task<ServiceResult<RouteResponseDto>> UpdateRoute(string routeId, RouteRequestDto routeDto);
+    Task<ServiceResult> DeleteRoute(string routeId);
 }

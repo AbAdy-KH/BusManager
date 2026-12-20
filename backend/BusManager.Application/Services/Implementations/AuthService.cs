@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
-using BusManager.Application.Common.DTOs;
 using BusManager.Application.Common.DTOs.Auth;
 using BusManager.Application.Services.Interfaces;
 using BusManager.Domain.Entities;
@@ -28,7 +27,7 @@ namespace BusManager.Application.Services.Implementations
             _config = config;
         }
 
-        public async Task<IdentityResult> Register(RegisterUserDto dto)
+        public async Task<IdentityResult> Register(RegisterRequestDto dto)
         {
             User? user = dto.Role switch
             {
@@ -73,7 +72,7 @@ namespace BusManager.Application.Services.Implementations
             return result;
         }
 
-        public async Task<TokensDto?> Login(LoginRequestDto dto)
+        public async Task<TokensResponseDto?> Login(LoginRequestDto dto)
         {
             var user = await _userManager.FindByEmailAsync(dto.Email);
             if (user == null) return null;
@@ -84,7 +83,7 @@ namespace BusManager.Application.Services.Implementations
             return await _GenerateAndSaveTokens(user);
         }
 
-        public async Task<TokensDto?> Refresh(TokensDto dto)
+        public async Task<TokensResponseDto?> Refresh(TokenRefreshRequestDto dto)
         {
             if (dto == null || string.IsNullOrWhiteSpace(dto.AccessToken) || string.IsNullOrWhiteSpace(dto.RefreshToken))
                 return null;
@@ -110,7 +109,7 @@ namespace BusManager.Application.Services.Implementations
             return await _GenerateAndSaveTokens(user);
         }
 
-        public async Task<bool> Logout(TokensDto dto)
+        public async Task<bool> Logout(TokenRefreshRequestDto dto)
         {
             if (dto == null || string.IsNullOrWhiteSpace(dto.AccessToken) || string.IsNullOrWhiteSpace(dto.RefreshToken))
                 return false;
@@ -171,7 +170,7 @@ namespace BusManager.Application.Services.Implementations
             return Convert.ToBase64String(bytes);
         }
 
-        private async Task<TokensDto> _GenerateAndSaveTokens(User user)
+        private async Task<TokensResponseDto> _GenerateAndSaveTokens(User user)
         {
             string refreshToken = _GenerateRefreshToken();
 
@@ -184,7 +183,7 @@ namespace BusManager.Application.Services.Implementations
             var roles = await _userManager.GetRolesAsync(user);
             string accessToken = _GenerateJwtToken(user, roles);
 
-            return new TokensDto(
+            return new TokensResponseDto(
                 AccessToken: accessToken,
                 RefreshToken: refreshToken
             );

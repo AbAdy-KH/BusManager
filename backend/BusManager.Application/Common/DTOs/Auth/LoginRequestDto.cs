@@ -1,13 +1,13 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
+using System.ComponentModel.DataAnnotations;
 
-namespace BusManager.Application.Common.DTOs
+namespace BusManager.Application.Common.DTOs.Auth;
+
+public class LoginRequestDto
 {
-    public record LoginRequestDto
-    (
-        string Email,
-        string Password
-    );
+    [Required]
+    [EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required]
+    public string Password { get; set; } = string.Empty;
 }

@@ -1,16 +1,15 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
-using BusManager.Domain.Entities;
+using BusManager.Application.Common.DTOs.Calendars;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface ICalendarTripTemplateService
 {
-    public interface ICalendarTripTemplateService
-    {
-        Task<IEnumerable<CalendarTripTemplateListDto>> GetTemplates(string? calendarId = null);
-        Task<CalendarTripTemplateListDto?> GetTemplateById(string templateId);
-        Task<CalendarTripTemplate?> CreateTemplate(CalendarTripTemplateDto dto);
-        Task<CalendarTripTemplate?> UpdateTemplate(string templateId, CalendarTripTemplateDto dto);
-        Task<bool> DeleteTemplate(string templateId);
-    }
+    Task<IEnumerable<CalendarTripTemplateResponseDto>> GetTemplates(string? calendarId = null);
+    Task<CalendarTripTemplateResponseDto?> GetTemplateById(string templateId);
+    Task<ServiceResult<string>> CreateTemplate(CalendarTripTemplateRequestDto dto);
+    Task<ServiceResult<string>> UpdateTemplate(string templateId, CalendarTripTemplateRequestDto dto);
+    Task<ServiceResult> DeleteTemplate(string templateId);
 }

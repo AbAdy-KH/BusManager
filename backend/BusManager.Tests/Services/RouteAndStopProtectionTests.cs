@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Routes;
+using BusManager.Application.Common.Results;
 using BusManager.Application.Services.Implementations;
 using BusManager.Domain.Entities;
 using BusManager.Tests.Helpers;
@@ -17,7 +18,7 @@ namespace BusManager.Tests.Services
             var route2 = TestDataBuilder.AddRoute(db, "South Line", "S-202");
 
             var service = new RouteService(db.UnitOfWork);
-            var duplicateCodeDto = new RouteDto
+            var duplicateCodeDto = new RouteRequestDto
             {
                 Name = "South Line Updated",
                 Code = route1.Code

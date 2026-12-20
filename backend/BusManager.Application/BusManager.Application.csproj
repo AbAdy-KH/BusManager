@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BusManager.Domain\BusManager.Domain.csproj" />
+    <Compile Remove="Common/DTOs/*.cs" />
+    <Compile Remove="Common/DTOs/Auth/TokensDto.cs" />
   </ItemGroup>
 
   <ItemGroup>

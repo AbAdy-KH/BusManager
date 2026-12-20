@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Attendance;
 using BusManager.Application.Common.Time;
-using BusManager.Application.Services;
+using BusManager.Application.Services.Implementations;
 using BusManager.Tests.Helpers;
 
 namespace BusManager.Tests.Services
@@ -68,13 +68,13 @@ namespace BusManager.Tests.Services
             var driver = TestDataBuilder.AddDriver(db);
             var service = new BusDriverService(db.UnitOfWork);
 
-            var firstDto = new BusDriverDto
+            var firstDto = new BusDriverRequestDto
             {
                 BusId = bus.Id,
                 DriverId = driver.Id,
                 CreatedAt = new DateTime(2026, 12, 14, 3, 0, 0, DateTimeKind.Utc) // 06:00 Jordan
             };
-            var secondDto = new BusDriverDto
+            var secondDto = new BusDriverRequestDto
             {
                 BusId = bus.Id,
                 DriverId = driver.Id,
@@ -82,12 +82,12 @@ namespace BusManager.Tests.Services
             };
 
             // Act
-            bool firstCreated = await service.CreateBusDriver(firstDto);
-            bool secondCreated = await service.CreateBusDriver(secondDto);
+            var firstResult = await service.CreateBusDriver(firstDto);
+            var secondResult = await service.CreateBusDriver(secondDto);
 
             // Assert
-            Assert.True(firstCreated);
-            Assert.True(secondCreated);
+            Assert.True(firstResult.Succeeded);
+            Assert.True(secondResult.Succeeded);
             Assert.Equal(1, db.Context.BusesDrivers.Count());
         }
 

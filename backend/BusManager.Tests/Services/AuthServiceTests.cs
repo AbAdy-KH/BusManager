@@ -1,5 +1,5 @@
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Auth;
 using BusManager.Application.Services.Implementations;
 using BusManager.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -33,14 +33,15 @@ namespace BusManager.Tests.Services
                 roleManagerMock.Object,
                 configMock.Object);
 
-            var dto = new RegisterUserDto(
-                Email: "student@busmanager.local",
-                Password: "Password@123",
-                Name: "Sara Student",
-                PhoneNumber: "0790000000",
-                Role: UserRole.Student,
-                LicenseNumber: null,
-                BusId: null);
+            var dto = new RegisterRequestDto
+            {
+                Email = "student@busmanager.local",
+                Password = "Password@123",
+                Name = "Sara Student",
+                PhoneNumber = "0790000000",
+                Role = UserRole.Student,
+                LicenseNumber = null
+            };
 
             // Act
             var result = await service.Register(dto);

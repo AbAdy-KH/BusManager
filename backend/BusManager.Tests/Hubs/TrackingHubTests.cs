@@ -1,6 +1,10 @@
+using System;
 using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
 using BusManager.Api.Hubs;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Attendance;
+using BusManager.Application.Common.DTOs.Tracking;
 using BusManager.Application.Services.Interfaces;
 using Microsoft.AspNetCore.SignalR;
 using Moq;
@@ -50,7 +54,7 @@ namespace BusManager.Tests.Hubs
 
             // Act & Assert
             var ex = await Assert.ThrowsAsync<HubException>(() =>
-                hub.SendBusLocation(new DriverLocationInputDto(32.5556, 35.8500)));
+                hub.SendBusLocation(new DriverLocationRequestDto { Latitude = 32.5556, Longitude = 35.8500 }));
 
             Assert.Contains("Only drivers", ex.Message);
         }
@@ -70,7 +74,7 @@ namespace BusManager.Tests.Hubs
 
             // Act & Assert
             var ex = await Assert.ThrowsAsync<HubException>(() =>
-                hub.SendBusLocation(new DriverLocationInputDto(lat, lng)));
+                hub.SendBusLocation(new DriverLocationRequestDto { Latitude = lat, Longitude = lng }));
 
             Assert.Contains("Invalid GPS coordinates", ex.Message);
         }
@@ -82,13 +86,13 @@ namespace BusManager.Tests.Hubs
             var busDriverServiceMock = new Mock<IBusDriverService>();
             busDriverServiceMock
                 .Setup(s => s.GetTodayAssignmentByDriverId("driver-1"))
-                .ReturnsAsync((BusDriverListDto?)null);
+                .ReturnsAsync((BusDriverResponseDto?)null);
 
             var hub = CreateHub(CreateUser("driver-1", "Driver"), busDriverServiceMock.Object);
 
             // Act & Assert
             var ex = await Assert.ThrowsAsync<HubException>(() =>
-                hub.SendBusLocation(new DriverLocationInputDto(32.5556, 35.8500)));
+                hub.SendBusLocation(new DriverLocationRequestDto { Latitude = 32.5556, Longitude = 35.8500 }));
 
             Assert.Contains("No bus assigned for today", ex.Message);
         }
@@ -97,7 +101,7 @@ namespace BusManager.Tests.Hubs
         public async Task SendBusLocation_ValidDriver_BroadcastsServerResolvedBusInfo()
         {
             // Arrange
-            var assignment = new BusDriverListDto(
+            var assignment = new BusDriverResponseDto(
                 Id: "assign-1",
                 BusId: "bus-guid-101",
                 BusNumber: 101,
@@ -127,13 +131,13 @@ namespace BusManager.Tests.Hubs
             var hub = CreateHub(CreateUser("driver-1", "Driver"), busDriverServiceMock.Object, adminGroupProxy);
 
             // Act
-            await hub.SendBusLocation(new DriverLocationInputDto(32.5556, 35.8500));
+            await hub.SendBusLocation(new DriverLocationRequestDto { Latitude = 32.5556, Longitude = 35.8500 });
 
             // Assert
             Assert.NotNull(capturedArgs);
             Assert.Single(capturedArgs);
 
-            var sentPayload = Assert.IsType<BusLocationDto>(capturedArgs[0]);
+            var sentPayload = Assert.IsType<BusLocationResponseDto>(capturedArgs[0]);
             Assert.Equal("bus-guid-101", sentPayload.BusId);
             Assert.Equal(101, sentPayload.BusNumber);
             Assert.Equal("12-4501", sentPayload.PlateNumber);

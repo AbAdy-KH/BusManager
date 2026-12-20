@@ -1,15 +1,16 @@
-using BusManager.Application.Common.DTOs;
-using BusManager.Domain.Entities;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using BusManager.Application.Common.DTOs.Routes;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface IRouteStopService
 {
-    public interface IRouteStopService
-    {
-        Task<IEnumerable<RouteStopListDto>> GetAllRouteStops(string? routeId = null);
-        Task<IEnumerable<RouteStopListDto>> GetStopsByRouteId(string routeId);
-        Task<RouteStopListDto?> GetRouteStop(string routeId, string stopPointId);
-        Task<bool> AddStopToRoute(RouteStopDto routeStopDto);
-        Task<RouteStop?> UpdateRouteStop(string routeId, string stopPointId, RouteStopDto routeStopDto);
-        Task<bool> RemoveStopFromRoute(string routeId, string stopPointId);
-    }
+    Task<IEnumerable<RouteStopResponseDto>> GetAllRouteStops(string? routeId = null);
+    Task<IEnumerable<RouteStopResponseDto>> GetStopsByRouteId(string routeId);
+    Task<RouteStopResponseDto?> GetRouteStop(string routeId, string stopPointId);
+    Task<ServiceResult> AddStopToRoute(RouteStopRequestDto routeStopDto);
+    Task<ServiceResult<RouteStopResponseDto>> UpdateRouteStop(string routeId, string stopPointId, RouteStopRequestDto routeStopDto);
+    Task<ServiceResult> RemoveStopFromRoute(string routeId, string stopPointId);
 }

@@ -1,15 +1,15 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using BusManager.Application.Common.DTOs;
+using BusManager.Application.Common.DTOs.Drivers;
+using BusManager.Application.Common.Results;
 
-namespace BusManager.Application.Services.Interfaces
+namespace BusManager.Application.Services.Interfaces;
+
+public interface IDriverService
 {
-    public interface IDriverService
-    {
-        Task<IEnumerable<DriverListDto>> GetAllDrivers();
-        Task<DriverDto?> GetDriverById(string id);
-        Task<ServiceResult> CreateDriver(DriverDto driverDto);
-        Task<ServiceResult> UpdateDriver(string id, DriverDto driverDto);
-        Task<ServiceResult> DeleteDriver(string id);
-    }
+    Task<IEnumerable<DriverResponseDto>> GetAllDrivers();
+    Task<DriverResponseDto?> GetDriverById(string id);
+    Task<ServiceResult> CreateDriver(DriverRequestDto driverDto);
+    Task<ServiceResult> UpdateDriver(string id, DriverRequestDto driverDto);
+    Task<ServiceResult> DeleteDriver(string id);
 }
